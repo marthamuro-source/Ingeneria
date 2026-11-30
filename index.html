@@ -3465,7 +3465,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
             <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
               <select id="vacPerson" style="flex:1;min-width:130px;font-family:var(--font);font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text)"></select>
               <input type="date" id="vacDate" style="font-family:var(--font);font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
-              <select id="vacTipo" onchange="vacTipoChange()" style="font-family:var(--font);font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text)"><option value="vac">Vacación</option><option value="permiso">Permiso especial</option></select>
+              <select id="vacTipo" onchange="vacTipoChange()" style="font-family:var(--font);font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text)"><option value="vac">Vacación</option><option value="permiso">Permiso especial</option><option value="visita">Visita / reunión (abre formulario)</option></select>
               <span id="vacPermExtra" style="display:none;gap:8px;flex-basis:100%;flex-wrap:wrap">
                 <select id="vacDur" style="font-family:var(--font);font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text)"><option value="1">Día completo</option><option value="0.5">Medio día</option></select>
                 <input type="text" id="vacMotivo" placeholder="Motivo (opcional)" maxlength="80" style="flex:1;min-width:160px;font-family:var(--font);font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
@@ -4373,6 +4373,42 @@ async function permisosLoadSupabase(){
   }catch(e){ console.warn('permisosLoadSupabase error', e); }
 }
 
+// ── Visitas / reuniones: VISITAS = [{id, persona, fecha, fr (1 día completo | 0.5 media jornada), proyecto, lugar, nota, grupo}] (un registro por persona y día) ──
+// Quitan tiempo como un permiso (el plan y las fechas pronóstico se recorren), pero se ven en el plan como una actividad del proyecto.
+let VISITAS = (()=>{ try{ const v = JSON.parse(localStorage.getItem('c3ntro_visitas')||'[]'); return Array.isArray(v) ? v : []; }catch(e){ return []; } })();
+let _visIdx = null;
+function visitasSaveLocal(){ _visIdx = null; try{ localStorage.setItem('c3ntro_visitas', JSON.stringify(VISITAS)); }catch(e){} }
+function visitaMismaPersona(a, b){ return !!a && !!b && (a===b || a.indexOf(b.split(' ')[0])>=0 || b.indexOf(a.split(' ')[0])>=0); }
+function cronoVisitasDia(nombre, key){
+  if(!nombre || !key || !VISITAS.length) return [];
+  if(!_visIdx){ _visIdx = {}; VISITAS.forEach(v=>{ (_visIdx[v.fecha] = _visIdx[v.fecha] || []).push(v); }); }
+  const l = _visIdx[key]; if(!l) return [];
+  return l.filter(v=>visitaMismaPersona(v.persona, nombre));
+}
+function cronoVisitaFr(nombre, key){
+  const l = cronoVisitasDia(nombre, key); if(!l.length) return 0;
+  return Math.min(1, l.reduce((s,v)=>s+(v.fr>=1?1:0.5), 0));
+}
+async function saveVisitaSupabase(rec, action){
+  if(!_supa) return;
+  try{
+    if(action==='add') await _supa.from('visitas_dia').upsert({id:rec.id, persona:rec.persona, fecha:rec.fecha, fraccion:rec.fr, proyecto:rec.proyecto||null, lugar:rec.lugar||null, nota:rec.nota||null, grupo:rec.grupo||null}, {onConflict:'id'});
+    else await _supa.from('visitas_dia').delete().eq('id', rec.id);
+  }catch(e){ console.warn('saveVisitaSupabase error', e); }
+}
+async function visitasLoadSupabase(){
+  if(!_supa) return;
+  try{
+    const {data, error} = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo');
+    if(error || !data) return;                       // la tabla aún no existe: se sigue con lo guardado en el navegador
+    const remoto = {};
+    data.forEach(r=>{ remoto[r.id] = {id:r.id, persona:r.persona, fecha:String(r.fecha).slice(0,10), fr:(parseFloat(r.fraccion)>=1?1:0.5), proyecto:r.proyecto||'', lugar:r.lugar||'', nota:r.nota||'', grupo:r.grupo||r.id}; });
+    VISITAS.forEach(v=>{ if(!remoto[v.id]){ remoto[v.id] = v; saveVisitaSupabase(v, 'add'); } });   // lo capturado antes de crear la tabla se sube
+    VISITAS = Object.keys(remoto).map(k=>remoto[k]); visitasSaveLocal();
+    if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
+  }catch(e){ console.warn('visitasLoadSupabase error', e); }
+}
+
 // ─── PERSISTENCE (Supabase) ──────────────────────────────────────────────────
 async function saveVacacionesSupabase(persona, fecha, action){
   if(!_supa) return;
@@ -4448,6 +4484,7 @@ async function loadFromSupabase(){
       });
     }
     await permisosLoadSupabase();
+    await visitasLoadSupabase();
   }catch(e){ console.warn('loadFromSupabase error',e); }
 }
 
@@ -4572,6 +4609,91 @@ function addFestivo(){
   if(REP_ROWS.length) renderReporteo();
 }
 
+// ─── VISITAS / REUNIONES ──────────────────────────────────────────────────────
+function visitaProyectos(){
+  const set = {};
+  const sel = document.getElementById('paFProyectoSel');
+  if(sel) Array.prototype.forEach.call(sel.options, function(o){ if(o.value && o.value!=='__otro__') set[o.value]=1; });
+  (PA_ITEMS||[]).forEach(function(a){ if(a.proyecto && String(a.proyecto).trim()) set[String(a.proyecto).trim()]=1; });
+  return Object.keys(set).sort(function(a,b){ return a.localeCompare(b,'es'); });
+}
+function visitaOpenModal(persona, desde, desdePlan){
+  if(typeof _userRole!=='undefined' && _userRole==='proyectista'){ alert('Solo administración puede registrar visitas o reuniones.'); return; }
+  const old = document.getElementById('visitaBg'); if(old) old.remove();
+  window._visDesdePlan = !!desdePlan;
+  const miembros = (typeof PA_MEMBERS!=='undefined' && PA_MEMBERS.length) ? PA_MEMBERS : Object.keys(VACACIONES||{});
+  const inp = 'width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--text);font-family:var(--font);font-size:12px';
+  const lbl = 'font-size:11px;color:var(--dim);display:block;margin-bottom:4px';
+  const bg = document.createElement('div');
+  bg.id = 'visitaBg'; bg.className = 'pa-modal-bg open'; bg.style.zIndex = '100003';
+  bg.innerHTML = '<div class="pa-modal" style="max-width:460px;padding:20px 22px" onclick="event.stopPropagation()">'
+    + '<div class="pa-modal-title" style="margin-bottom:4px">🏢 Visita / reuni&oacute;n</div>'
+    + '<div style="font-size:11px;color:var(--dim);margin-bottom:12px">Quita tiempo a la persona como un permiso: el plan y las fechas de sus actividades se recorren. En el plan se ve como actividad del proyecto.</div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">'
+    +   '<div style="grid-column:1/3"><label style="'+lbl+'">Persona</label><select id="visPersona" style="'+inp+'">'+miembros.map(function(m){return '<option value="'+planCancelEsc(m)+'"'+(m===persona?' selected':'')+'>'+planCancelEsc(m)+'</option>';}).join('')+'</select></div>'
+    +   '<div><label style="'+lbl+'">Desde</label><input type="date" id="visDesde" value="'+(desde||'')+'" style="'+inp+'"></div>'
+    +   '<div><label style="'+lbl+'">Hasta (opcional, varios d&iacute;as)</label><input type="date" id="visHasta" value="" style="'+inp+'"></div>'
+    +   '<div><label style="'+lbl+'">Duraci&oacute;n de cada d&iacute;a</label><select id="visDur" style="'+inp+'"><option value="1">D&iacute;a completo</option><option value="0.5">Media jornada</option></select></div>'
+    +   '<div><label style="'+lbl+'">Proyecto</label><select id="visProy" onchange="document.getElementById(\'visProyOtro\').style.display=this.value===\'__otro__\'?\'\':\'none\'" style="'+inp+'"><option value="">— Selecciona —</option>'+visitaProyectos().map(function(x){return '<option value="'+planCancelEsc(x)+'">'+planCancelEsc(x)+'</option>';}).join('')+'<option value="__otro__">Otro (escribir)</option></select></div>'
+    +   '<div style="grid-column:1/3"><input type="text" id="visProyOtro" placeholder="Escribe el proyecto" style="display:none;'+inp+'"></div>'
+    +   '<div style="grid-column:1/3"><label style="'+lbl+'">Lugar / oficina</label><input type="text" id="visLugar" maxlength="80" placeholder="Ej. Oficinas del cliente, sitio Tlalnepantla" style="'+inp+'"></div>'
+    +   '<div style="grid-column:1/3"><label style="'+lbl+'">Nota o motivo (opcional)</label><textarea id="visNota" rows="2" maxlength="200" style="'+inp+';resize:vertical"></textarea></div>'
+    + '</div>'
+    + '<div style="font-size:10.5px;color:var(--dim);margin-bottom:12px">Si eliges varios d&iacute;as, solo se registran los d&iacute;as h&aacute;biles (se saltan fines de semana, festivos y vacaciones).</div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="pa-btn pa-btn-ghost" onclick="document.getElementById(\'visitaBg\').remove();if(window._visDesdePlan&&typeof planOpen===\'function\')planOpen()">Cancelar</button><button class="pa-btn pa-btn-primary" onclick="visitaGuardar()">Guardar visita</button></div>'
+    + '</div>';
+  bg.onclick = function(e){ if(e.target===bg){ bg.remove(); if(window._visDesdePlan && typeof planOpen==='function') planOpen(); } };
+  document.body.appendChild(bg);
+  if(window._visDesdePlan){ const pb = document.getElementById('planModalBg'); if(pb) pb.remove(); }
+}
+function visitaGuardar(){
+  const persona = document.getElementById('visPersona').value;
+  const desde = document.getElementById('visDesde').value;
+  const hasta = document.getElementById('visHasta').value || desde;
+  const fr = parseFloat(document.getElementById('visDur').value)>=1 ? 1 : 0.5;
+  let proy = document.getElementById('visProy').value;
+  if(proy==='__otro__') proy = (document.getElementById('visProyOtro').value||'').trim();
+  const lugar = (document.getElementById('visLugar').value||'').trim();
+  const nota = (document.getElementById('visNota').value||'').trim();
+  if(!persona || !/^\d{4}-\d{2}-\d{2}$/.test(desde)){ alert('Elige la persona y la fecha.'); return; }
+  if(hasta<desde){ alert('La fecha final no puede ser anterior a la inicial.'); return; }
+  if(!proy){ alert('Elige el proyecto de la visita.'); return; }
+  const grupo = 'vg_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);
+  const nuevos = [];
+  const d = new Date(desde+'T00:00:00'); let guard = 0;
+  while(repDateKey(d) <= hasta && guard++ < 120){
+    const k = repDateKey(d);
+    if(!isWeekend(d) && !FESTIVOS.includes(k) && !(VACACIONES[persona] && VACACIONES[persona].has(k))){
+      const cur = cronoVisitaFr(persona, k);
+      if(cur+fr <= 1+1e-9) nuevos.push({id:grupo+'_'+k, persona, fecha:k, fr, proyecto:proy, lugar, nota, grupo});
+    }
+    d.setDate(d.getDate()+1);
+  }
+  if(!nuevos.length){ alert('No hay días hábiles disponibles en ese rango (fines de semana, festivos, vacaciones o ya hay una visita de día completo).'); return; }
+  nuevos.forEach(function(v){ VISITAS.push(v); });
+  visitasSaveLocal();
+  nuevos.forEach(function(v){ saveVisitaSupabase(v, 'add'); });
+  const bg = document.getElementById('visitaBg'); if(bg) bg.remove();
+  if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
+  if(window._visDesdePlan && typeof planOpen==='function') planOpen();
+  if(typeof curView!=='undefined' && curView==='reporteo' && REP_ROWS.length) renderReporteo();
+}
+function visitaQuitarDia(id){
+  const v = VISITAS.find(function(x){ return x.id===id; }); if(!v) return;
+  if(!confirm('¿Quitar esta visita / reunión ('+(v.proyecto||'')+') del '+v.fecha+'?')) return;
+  VISITAS = VISITAS.filter(function(x){ return x.id!==id; });
+  visitasSaveLocal(); saveVisitaSupabase(v, 'remove');
+  if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
+  if(document.getElementById('planModalBg') && typeof planOpen==='function') planOpen();
+}
+function visitaQuitarGrupo(grupo){
+  const l = VISITAS.filter(function(x){ return x.grupo===grupo; }); if(!l.length) return;
+  if(!confirm('¿Quitar esta visita / reunión ('+l.length+' día'+(l.length===1?'':'s')+')?')) return;
+  VISITAS = VISITAS.filter(function(x){ return x.grupo!==grupo; });
+  visitasSaveLocal(); l.forEach(function(v){ saveVisitaSupabase(v, 'remove'); });
+  if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
+}
+
 // ─── VACACIONES UI ────────────────────────────────────────────────────────────
 function vacTipoChange(){
   const t = document.getElementById('vacTipo').value;
@@ -4598,18 +4720,28 @@ function renderVacList(){
     const tip = 'Permiso especial'+(pm.fr<1?' (medio día)':'')+(pm.motivo?': '+pm.motivo:'');
     return `<span title="${String(tip).replace(/"/g,'&quot;')}" style="display:inline-flex;align-items:center;gap:4px;background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.35);color:var(--amber);font-size:11px;padding:3px 8px;border-radius:20px">📋 ${p.split(' ')[0]} ${parseInt(day)}/${parseInt(mo)}${pm.fr<1?' ½':''}${rm}</span>`;
   }).join('');
-  document.getElementById('vacList').innerHTML = permHtml + items.map(({p,d})=>{
+  const visGrupos = {};
+  VISITAS.forEach(function(v){ (visGrupos[v.grupo||v.id] = visGrupos[v.grupo||v.id] || []).push(v); });
+  const visHtml = Object.keys(visGrupos).sort(function(a,b){ return visGrupos[a][0].fecha.localeCompare(visGrupos[b][0].fecha); }).map(function(g){
+    const l = visGrupos[g].sort(function(a,b){ return a.fecha.localeCompare(b.fecha); }), v0 = l[0], v1 = l[l.length-1];
+    const dm = function(f){ return parseInt(f.slice(8,10))+'/'+parseInt(f.slice(5,7)); };
+    const tip = 'Visita / reunión'+(v0.fr<1?' (media jornada)':'')+': '+[v0.proyecto, v0.lugar, v0.nota].filter(Boolean).join(' · ');
+    const rm = (_userRole !== 'proyectista') ? '<button onclick="visitaQuitarGrupo(\''+g+'\')" style="background:none;border:none;color:#35c5d8;cursor:pointer;font-size:11px;padding:0">✕</button>' : '';
+    return '<span title="'+planCancelEsc(tip)+'" style="display:inline-flex;align-items:center;gap:4px;background:rgba(14,165,183,.12);border:1px solid rgba(14,165,183,.4);color:#35c5d8;font-size:11px;padding:3px 8px;border-radius:20px">🏢 '+planCancelEsc(v0.persona.split(' ')[0])+' '+(l.length>1?dm(v0.fecha)+'–'+dm(v1.fecha):dm(v0.fecha))+(v0.fr<1?' ½':'')+' · '+planCancelEsc(v0.proyecto||'')+rm+'</span>';
+  }).join('');
+  document.getElementById('vacList').innerHTML = visHtml + permHtml + items.map(({p,d})=>{
     const [y,mo,day]=d.split('-');
     const puedeEliminar = (_userRole !== 'proyectista') || (_miNombre && p === _miNombre);
     const removeVacBtn = puedeEliminar ? `<button onclick="removeVac('${p}','${d}')" style="background:none;border:none;color:#5de8dc;cursor:pointer;font-size:11px;padding:0">✕</button>` : '';
     return `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(45,212,191,.1);border:1px solid rgba(45,212,191,.2);color:#5de8dc;font-size:11px;padding:3px 8px;border-radius:20px">
       ${p.split(' ')[0]} ${parseInt(day)}/${parseInt(mo)}${removeVacBtn}
     </span>`;
-  }).join('') || (permHtml ? '' : '<span style="font-size:11px;color:var(--dim)">Sin vacaciones ni permisos registrados</span>');
+  }).join('') || ((permHtml||visHtml) ? '' : '<span style="font-size:11px;color:var(--dim)">Sin vacaciones, permisos ni visitas registrados</span>');
 }
 function addVacacion(){
   const p=document.getElementById('vacPerson').value;
   const d=document.getElementById('vacDate').value;
+  if(document.getElementById('vacTipo') && document.getElementById('vacTipo').value==='visita'){ visitaOpenModal(p, d, false); return; }
   if(!p||!d){ alert('Selecciona persona y fecha'); return; }
   if(document.getElementById('vacTipo') && document.getElementById('vacTipo').value==='permiso'){
     if(_userRole === 'proyectista' && _miNombre && p !== _miNombre){ alert('Solo puedes registrar tus propios permisos.'); return; }
@@ -6001,7 +6133,8 @@ function cronoCapacidadDia(fechaOrDate, persona, act){
   // Si se indica la persona, sus días de vacaciones no son laborables para ella: el trabajo se recorre.
   if(persona && cronoEsVacacionPersona(persona, k)) return 0;
   // Permiso especial de la persona: día completo = sin capacidad; medio día = la mitad
-  if(persona){ const pm = cronoPermisoDia(persona, k); if(pm) return pm.fr>=1 ? 0 : base*(1-pm.fr); }
+  // Visita / reunión: también quita tiempo (día completo = sin capacidad; media jornada = la mitad). Se suma al permiso, sin pasar de un día.
+  if(persona){ const pm = cronoPermisoDia(persona, k); const fr = Math.min(1, (pm ? pm.fr : 0) + cronoVisitaFr(persona, k)); if(fr>0) return fr>=1 ? 0 : base*(1-fr); }
   return base;
 }
 
@@ -10794,7 +10927,13 @@ function planActEnDia(a, ds){
     // Ya entregada/cerrada después de su fecha de término: se pinta en los días hábiles en que siguió abierta, hasta el día de su entrega real
     if(a.estatus==='En revisión' || a.estatus==='Terminado (máximo avance)' || a.estatus==='Terminado'){
       var entr = String(a.fechaEntregaProy || a.fechaReal || '').slice(0,10);
-      return !!(entr && entr>fin && ds<=entr && habil());
+      if(entr && entr>fin && ds<=entr && habil()) return true;
+      if(a.estatus==='En revisión' && ds>=hoy){          // subtareas nuevas pendientes después de la entrega
+        var crR = (typeof CRONO_ITEMS!=='undefined') ? CRONO_ITEMS.find(function(x){return x.actividadId===a.id;}) : null;
+        var colaR = pdmColaVencida(a, crR, a.responsable);
+        if(colaR && ds>=colaR.desde) return (colaR.jor[ds]||0)>1e-9 && !paEnPausaEnFecha(a, ds);
+      }
+      return false;
     }
     if(a.estatus==='En progreso'){
       if(ds<hoy) return habil();     // vencida: ya lleva abierta esos días
@@ -10919,9 +11058,11 @@ function planBuildHTML() {
 
         var cellBg0 = isToday?'rgba(42,120,214,.06)':'rgba(255,255,255,.02)';
         var cellBord = isToday?'rgba(42,120,214,.3)':'rgba(255,255,255,.05)';
+        var _vis = isVac ? [] : cronoVisitasDia(member, dayStr);
+        if(_vis.length && Math.min(1, _vis.reduce(function(s,v){return s+(v.fr>=1?1:0.5);},0) + (_perm?_perm.fr:0))>=1) dayActs = [];   // visita de día completo: no se pintan las demás actividades ese día
         var _canc = isVac ? [] : planCanceladasDia(member, dayStr);
-        var isOnly = dayActs.length === 1 && !_canc.length;
-        var cellBg = isVac ? 'rgba(155,89,182,.08)' : (dayActs.length===0 && !_canc.length) ? cellBg0 : 'transparent';
+        var isOnly = dayActs.length === 1 && !_canc.length && !_vis.length;
+        var cellBg = isVac ? 'rgba(155,89,182,.08)' : (dayActs.length===0 && !_canc.length && !_vis.length) ? cellBg0 : 'transparent';
         var vacBord = isVac ? 'rgba(155,89,182,.3)' : cellBord;
         h += '<div onclick="planCellClick(\'' + member.replace(/\'/g,"\\'") + '\',\'' + dayStr + '\')" style="min-height:54px;border-radius:6px;background:'+cellBg+';border:0.5px solid '+vacBord+';cursor:pointer;overflow:hidden;position:relative">';
         if(isVac && dayActs.length===0){
@@ -10936,6 +11077,15 @@ function planBuildHTML() {
           h += '<div style="font-size:8px;color:#b45309;font-weight:600;padding:2px 4px" title="'+permEsc(_perm.motivo||'Permiso de medio día')+'">📋 Permiso ½ día'+(_perm.motivo?': '+permEsc(_perm.motivo):'')+'</div>';
         }
 
+        _vis.forEach(function(v){
+          var _vt = [v.proyecto, v.lugar, v.nota].filter(Boolean).join(' · ');
+          h += '<div title="Visita / reunión'+(v.fr<1?' (media jornada)':' (día completo)')+': '+planCancelEsc(_vt)+'" style="padding:3px 5px;background:rgba(14,165,183,.22);border-left:3px solid #0ea5b7;margin-bottom:2px;position:relative">'
+            + '<div style="font-size:8px;font-weight:800;color:#35c5d8">🏢 VISITA'+(v.fr<1?' ½':'')+'</div>'
+            + '<div style="font-size:9px;font-weight:700;color:#35c5d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(v.proyecto||'')+'</div>'
+            + (v.lugar?'<div style="font-size:8px;color:#35c5d8;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(v.lugar)+'</div>':'')
+            + '<span title="Quitar esta visita" onclick="event.stopPropagation();visitaQuitarDia(\''+v.id+'\')" style="position:absolute;top:1px;right:3px;font-size:9px;color:#35c5d8;cursor:pointer">✕</span>'
+            + '</div>';
+        });
         _canc.forEach(function(a){
           h += '<div title="'+planCancelEsc(planCancelDetalle(a))+'" style="padding:3px 5px;background:rgba(226,75,74,.22);border-left:3px solid #e24b4a;margin-bottom:2px">'
             + '<div style="font-size:8px;font-weight:800;color:#ff6b6b">🚫 CANCELADA</div>'
@@ -10989,6 +11139,7 @@ function planBuildHTML() {
   h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(255,255,255,.06)"></div>Sin iniciar</div>';
   h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(226,75,74,.15)"></div>Vencida</div>';
   h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(226,75,74,.5);border-left:3px solid #e24b4a"></div>Cancelada (se marca el día de la cancelación)</div>';
+  h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(14,165,183,.5);border-left:3px solid #0ea5b7"></div>Visita / reunión (quita tiempo)</div>';
   h += '<div style="font-size:10px;color:var(--dim);margin-left:auto">Clic en cualquier celda para agregar actividad</div>';
   h += '</div>';
 
@@ -11039,9 +11190,27 @@ function planToggleWeek(wi) {
   if (modal) modal.innerHTML = planBuildHTML();
 }
 
+// Clic en una celda del plan: elegir entre nueva actividad o visita / reunión
 function planCellClick(member, dateStr) {
+  if(typeof _userRole!=='undefined' && _userRole==='proyectista') return planCellNuevaAct(member, dateStr);
+  const old = document.getElementById('planCellChoiceBg'); if(old) old.remove();
+  const bg = document.createElement('div');
+  bg.id = 'planCellChoiceBg'; bg.className = 'pa-modal-bg open'; bg.style.zIndex = '100002';
+  const mj = String(member).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+  bg.innerHTML = '<div class="pa-modal" style="max-width:340px;padding:18px 20px" onclick="event.stopPropagation()">'
+    + '<div class="pa-modal-title" style="margin-bottom:4px">'+planCancelEsc(member.split(' ').slice(0,2).join(' '))+' &middot; '+planCancelEsc(dateStr)+'</div>'
+    + '<div style="font-size:12px;color:var(--dim);margin-bottom:12px">&iquest;Qu&eacute; quieres agregar?</div>'
+    + '<div style="display:flex;flex-direction:column;gap:8px">'
+    + '<button class="pa-btn pa-btn-primary" onclick="document.getElementById(\'planCellChoiceBg\').remove();planCellNuevaAct(\''+mj+'\',\''+dateStr+'\')">Nueva actividad</button>'
+    + '<button class="pa-btn pa-btn-ghost" onclick="document.getElementById(\'planCellChoiceBg\').remove();visitaOpenModal(\''+mj+'\',\''+dateStr+'\',true)">🏢 Visita / reuni&oacute;n (quita tiempo)</button>'
+    + '<button class="pa-btn pa-btn-ghost" onclick="document.getElementById(\'planCellChoiceBg\').remove()">Cancelar</button>'
+    + '</div></div>';
+  bg.onclick = function(e){ if(e.target===bg) bg.remove(); };
+  document.body.appendChild(bg);
+}
+function planCellNuevaAct(member, dateStr) {
   // Abrir el formulario normal de nueva actividad con responsable y fecha prellenados
-  document.getElementById('planModalBg').remove();
+  { const _pb = document.getElementById('planModalBg'); if(_pb) _pb.remove(); }
   // Abrir modal de nueva actividad
   paOpenTypeSelector();
   // Prellenar responsable y fecha después de que abra el modal
@@ -11115,7 +11284,7 @@ function cronoDesgloseDiario(a){
   // Los días de pausa se saltan en el calendario (no se suman a la fecha base: así no se cuentan dos veces)
   let base = (a.reapertura && a.reapertura.inicio) || a.fechaAsig || item.fechaInicio || hoy;
   if(base < hoy) base = hoy;
-  const capFn = d => { const k = repDateKey(d); return (cronoEsVacacionPersona(a.responsable, k) || paEnPausaProyectada(a, k)) ? 0 : cronoCapacidadDia(d, undefined, a); };
+  const capFn = d => { const k = repDateKey(d); return (cronoEsVacacionPersona(a.responsable, k) || paEnPausaProyectada(a, k)) ? 0 : cronoCapacidadDia(d, a.responsable, a); };
   let d0 = new Date(base+'T00:00:00'), g = 0;
   while(capFn(d0)===0 && g++ < 800) d0.setDate(d0.getDate()+1);
   let cursor = repDateKey(d0), usado = 0;
@@ -11639,14 +11808,19 @@ function planExportPDF(detallado) {
         var isFest=(typeof FESTIVOS!=='undefined'&&FESTIVOS.indexOf(ds)>=0);
         if(isFest){isVac=false;_isPerm2=false;_pm2=null;} // día festivo / descanso oficial: pesa más que vacaciones o permiso
         if(isVac||isFest) acts=[]; // día de vacaciones, permiso o festivo: solo se marca la etiqueta, sin actividades
+        var _visP=(isVac||isFest)?[]:cronoVisitasDia(member,ds);
+        if(_visP.length && Math.min(1,_visP.reduce(function(s,v){return s+(v.fr>=1?1:0.5);},0)+(_pm2?_pm2.fr:0))>=1) acts=[];
         var _cancP=(isVac||isFest)?[]:planCanceladasDia(member,ds);
-        var isOnly=acts.length===1&&!isVac&&!_cancP.length;
+        var isOnly=acts.length===1&&!isVac&&!_cancP.length&&!_visP.length;
         h+='<td'+(isFest?' class="fe"':isVac?' class="vc"':'')+' style="min-width:80px;padding:4px;vertical-align:top">';
         h+='<div class="day-cell">';
         if(isFest){h+='<div class="cfe" style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center"><div>Descanso oficial'+((typeof FEST_LABELS!=='undefined'&&FEST_LABELS[ds])?'<div style="font-size:7.5px;font-weight:500;color:#92400e;line-height:1.2;margin-top:2px">'+escapeHtml(FEST_LABELS[ds])+'</div>':'')+'</div></div>';}
         else if(isVac&&acts.length===0){h+='<div class="cvac" style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center">'+(_isPerm2?'<div>Permiso'+(_pm2.motivo?'<div style="font-size:7.5px;font-weight:500;color:#4b5563;line-height:1.2;margin-top:2px">'+permEsc(_pm2.motivo)+'</div>':'')+'</div>':'Vacaciones')+'</div>';}
         else if(isVac){h+='<div class="cvac">'+(_isPerm2?'Perm'+(_pm2.motivo?': '+permEsc(_pm2.motivo):''):'Vac')+'</div>';}
         else if(_pm2&&_pm2.fr<1){h+='<div class="cvac" style="background:#fef3c7;color:#92400e" title="'+permEsc(_pm2.motivo||'Permiso de medio día')+'">Permiso ½'+(_pm2.motivo?': '+permEsc(_pm2.motivo):'')+'</div>';}
+        _visP.forEach(function(v){
+          h+='<div class="chip" style="background:#cffafe;border-left:3px solid #0e7490;color:#155e75"><div class="chip-body"><b>VISITA'+(v.fr<1?' &frac12;':'')+'</b>'+(v.proyecto?'<span class="sec-line"><b>'+planCancelEsc(v.proyecto)+'</b></span>':'')+(v.lugar?'<span class="sec-line">'+planCancelEsc(v.lugar)+'</span>':'')+'</div></div>';
+        });
         _cancP.forEach(function(a){
           h+='<div class="chip" style="background:#fee2e2;border-left:3px solid #b91c1c;color:#991b1b"><div class="chip-body"><b>CANCELADA</b>'+(a.folio?'<span class="sec-line" style="font-family:monospace">'+planCancelEsc(a.folio)+'</span>':'')+(a.actividad?'<span class="sec-line">'+planCancelEsc(a.actividad)+'</span>':'')+'</div></div>';
         });
@@ -11743,6 +11917,7 @@ function planExportPDF(detallado) {
   h+='<div style="display:flex;align-items:center;gap:5px"><div class="sb" style="background:#e5e7eb;border:1px solid #ccc"></div>Sin iniciar</div>';
   h+='<div style="display:flex;align-items:center;gap:5px"><div class="sb" style="background:#b91c1c"></div>Vencida</div>';
   h+='<div style="display:flex;align-items:center;gap:5px"><div class="sb" style="background:#fee2e2;border:1px solid #b91c1c"></div>Cancelada</div>';
+  h+='<div style="display:flex;align-items:center;gap:5px"><div class="sb" style="background:#cffafe;border:1px solid #0e7490"></div>Visita / reuni&oacute;n</div>';
   h+='<div style="display:flex;align-items:center;gap:5px"><div class="sb" style="background:#f3e8ff;border:1px solid #c084fc"></div>Vacaciones</div>';
   h+='<div style="display:flex;align-items:center;gap:5px"><div class="sb" style="background:#fff4e0;border:1px solid #f59e0b"></div>Festivo / descanso oficial</div>';
   h+='</div>';
@@ -22104,38 +22279,38 @@ function pdmSemMover(d, name){ PDM_SEM_OFF = d===0 ? 0 : PDM_SEM_OFF + d; pdmRen
 function pdmColaVencida(a, cr, name){
   const hoy = repDateKey(new Date());
   const term = String(a.fechaTermino||'').slice(0,10);
-  if(a.estatus!=='En progreso' || !term || term>=hoy) return null;
-  let resto = null;
-  const subs = cr ? (cr.subtareas||[]).filter(st=>!st.pendienteValidacion && st.confirmada!==false) : [];
-  if(subs.length){
-    resto = 0;
-    const grupos = {};
-    subs.forEach(st=>{
-      if(st.estatus==='completada') return;
-      const v = cronoStPlanVals(st), dur = cronoStDurPlan(v);
-      const frac = v.cantidad>0 ? Math.min(1, (parseFloat(st.avanceAcum)||0)/v.cantidad) : 0;
-      const falta = dur*(1-frac);
-      if(st.paqueteId) grupos[st.paqueteId] = Math.max(grupos[st.paqueteId]||0, falta);
-      else resto += falta;
-    });
-    Object.keys(grupos).forEach(k=>{ resto += grupos[k]; });
-  }
+  if(!term) return null;
+  const subsAll = cr ? (cr.subtareas||[]).filter(st=>!st.pendienteValidacion) : [];
+  if(a.estatus==='En progreso'){
+    if(term>=hoy) return null;
+  } else if(a.estatus==='En revisión'){
+    // Ya entregada, pero con subtareas nuevas pendientes (se agregaron después de la entrega): su trabajo pendiente sí ocupa días
+    const hayGen = ((cr&&cr.reportes)||[]).some(r=>r && r.modo==='general');
+    const pend = subsAll.filter(st=>st.estatus!=='completada' && cronoDiasRestantesSubtarea(st)>0);
+    if(!pend.length || hayGen) return null;
+  } else return null;
   const jor = {};
-  let sinDesglose = false;
-  if(resto===null){ resto = 1; sinDesglose = true; }       // sin cronograma: se asume que ocupa hoy
-  const pendienteCierre = resto<=1e-9;                      // todo reportado pero sin marcar entrega
-  let cur = new Date(hoy+'T00:00:00'), guard = 0;
-  while(resto>1e-9 && guard++<400){
-    const ds = repDateKey(cur);
-    let c = 0;
-    if(!FESTIVOS.includes(ds) && !cronoEsVacacionPersona(name, ds)){
-      c = cronoCapacidadDia(new Date(cur), name, a);
-      const perm = cronoPermisoDia(name, ds);
-      if(perm && perm.fr>=1) c = 0;
-      if(c>0 && paEnPausaEnFecha(a, ds)) c = 0;
-    }
-    if(c>1e-9){ const take = Math.min(c, resto); jor[ds] = take; resto -= take; }
-    cur.setDate(cur.getDate()+1);
+  let sinDesglose = false, pendienteCierre = false;
+  if(!subsAll.length){
+    sinDesglose = true;                                     // sin cronograma: se asume que ocupa hoy
+    jor[hoy] = 1;
+  } else {
+    // Mismo pronóstico día por día del cronograma: respeta fecha de inicio por subtarea, pausas, vacaciones y también las subtareas aún "por confirmar"
+    const dg = cronoDesgloseDiario(a);
+    const porDia = {};
+    (dg.piezas||[]).forEach(pz=>{
+      const st = subsAll.find(s=>s.id===pz.id); if(!st || !(pz.rest>1e-9)) return;
+      const j = (pz.cant/pz.rest) * cronoDiasRestantesSubtarea(st);
+      const key = st.paqueteId || st.id;                    // las subtareas de un paquete corren en paralelo: ocupan el máximo, no la suma
+      const m = porDia[pz.fecha] || (porDia[pz.fecha]={});
+      m[key] = st.paqueteId ? Math.max(m[key]||0, j) : (m[key]||0)+j;
+    });
+    Object.keys(porDia).forEach(ds=>{
+      if(ds<hoy) return;
+      let c = 0; Object.keys(porDia[ds]).forEach(k=>{ c += porDia[ds][k]; });
+      if(c>1e-9) jor[ds] = c;
+    });
+    pendienteCierre = !Object.keys(jor).length;             // todo reportado pero sin marcar entrega
   }
   return {jor, sinDesglose, pendienteCierre, desde:hoy};
 }
@@ -22145,6 +22320,8 @@ function pdmOcupacionDia(name, ds, cache){
   if(cronoEsVacacionPersona(name, ds)) return {tipo:'vacaciones'};
   const perm = cronoPermisoDia(name, ds);
   if(perm && perm.fr>=1) return {tipo:'permiso', motivo:perm.motivo};
+  const visD = cronoVisitasDia(name, ds);
+  if(visD.length && Math.min(1, (perm?perm.fr:0) + cronoVisitaFr(name, ds))>=1) return {tipo:'visita', visitas:visD};
   let cap = cronoCapacidadDia(d, name);
   PA_ITEMS.forEach(a=>{ if(a.responsable===name && cronoTieneExtra(a) && a.estatus!=='Cancelada') cap = Math.max(cap, cronoCapacidadDia(d, name, a)); });   // jornada extra de alguna actividad
   const entregada = a=>(a.estatus==='En revisión'||a.estatus==='Terminado (máximo avance)'||a.estatus==='Terminado'||a.estatus==='Cancelada');
@@ -22153,7 +22330,15 @@ function pdmOcupacionDia(name, ds, cache){
   PA_ITEMS.forEach(a=>{
     if(a.responsable!==name || !a.fechaAsig) return;
     const entr = entregada(a) ? (a.estatus==='Cancelada' ? (paFechaFinCancelada(a)||'') : String(a.fechaEntregaProy||a.fechaReal||a.fechaTermino||'').slice(0,10))||null : null;
-    if(entr && ds>entr) return;
+    if(entr && ds>entr){
+      if(a.estatus!=='En revisión') return;
+      // En revisión con subtareas nuevas pendientes: ocupa los días de ese trabajo
+      const kR = 'rev_'+a.id;
+      if(cache[kR]===undefined) cache[kR] = pdmColaVencida(a, (CRONO_ITEMS||[]).find(x=>x.actividadId===a.id), name) || false;
+      const cR = cache[kR];
+      if(cR && ds>=cR.desde){ const j = cR.jor[ds]||0; if(j>1e-9){ items.push({a, jor:j, sinPlan:false}); sumPlan += j; } }
+      return;
+    }
     let c = cache[a.id];
     if(!c){
       const cr = (CRONO_ITEMS||[]).find(x=>x.actividadId===a.id);
@@ -22185,7 +22370,7 @@ function pdmOcupacionDia(name, ds, cache){
   let pct = sumPlan/cap;
   if(hayLibre && pct<1) pct = 1;       // actividades sin desglose: se asume el día completo
   const estado = items.length===0 ? 'libre' : pct>1.05 ? 'sobre' : pct>=0.95 ? 'ocupado' : 'parcial';
-  return {tipo:'dia', cap, items, entregas, pct, estado, sinDesglose:hayLibre && sumPlan<cap, permMedio: (perm && perm.fr<1) ? perm : null};
+  return {tipo:'dia', cap, items, entregas, pct, estado, sinDesglose:hayLibre && sumPlan<cap, permMedio: (perm && perm.fr<1) ? perm : null, visitas: visD};
 }
 function pdmRenderSemana(name){
   const host = document.getElementById('pdmSemana'); if(!host) return;
@@ -22213,6 +22398,7 @@ function pdmRenderSemana(name){
     const o = pdmOcupacionDia(name, ds, cache);
     if(o.tipo==='vacaciones') return `<div style="min-height:104px;padding:8px;border-radius:8px;background:rgba(155,89,182,.10);border:1px solid rgba(155,89,182,.45)${marco}">${head}<div style="text-align:center;padding-top:10px"><div style="font-size:20px">🏖</div><div style="font-size:10px;font-weight:700;color:#a56cf0">VACACIONES</div></div></div>`;
     if(o.tipo==='permiso') return `<div style="min-height:104px;padding:8px;border-radius:8px;background:rgba(245,166,35,.10);border:1px solid rgba(245,166,35,.5)${marco}">${head}<div style="text-align:center;padding-top:10px"><div style="font-size:20px">📋</div><div style="font-size:10px;font-weight:700;color:var(--amber)">PERMISO</div>${o.motivo?`<div style="font-size:9px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(o.motivo)}">${esc(o.motivo)}</div>`:''}</div></div>`;
+    if(o.tipo==='visita') return `<div style="min-height:104px;padding:8px;border-radius:8px;background:rgba(14,165,183,.10);border:1px solid rgba(14,165,183,.55)${marco}">${head}<div style="text-align:center;padding-top:6px"><div style="font-size:20px">🏢</div><div style="font-size:10px;font-weight:700;color:#35c5d8">VISITA / REUNIÓN</div>${o.visitas.map(v=>`<div title="${esc([v.proyecto,v.lugar,v.nota].filter(Boolean).join(' · '))}" style="font-size:9px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.proyecto||'')}${v.lugar?' · '+esc(v.lugar):''}${v.fr<1?' (½)':''}</div>`).join('')}</div></div>`;
     if(o.tipo==='festivo' || o.tipo==='inhabil') return `<div style="min-height:104px;padding:8px;border-radius:8px;background:rgba(128,140,160,.10);border:1px solid var(--border)${marco}">${head}<div style="text-align:center;padding-top:14px;font-size:10px;font-weight:700;color:var(--dim)">${o.tipo==='festivo'?'FESTIVO':'NO LABORABLE'}</div></div>`;
     const st = E[o.estado];
     const barra = `<div style="height:5px;background:rgba(128,140,160,.18);border-radius:3px;overflow:hidden;margin-bottom:6px"><div style="width:${Math.min(100,Math.round(o.pct*100))}%;height:100%;background:${st.col}"></div></div>`;
@@ -22230,7 +22416,7 @@ function pdmRenderSemana(name){
     }).join('');
     const mas = o.items.length>4 ? `<div style="font-size:9px;color:var(--dim);margin-top:3px">+${o.items.length-4} más</div>` : '';
     return `<div style="min-height:104px;padding:8px;border-radius:8px;background:${st.bg};border:1px solid ${st.bd}${marco}">${head}
-      <div style="font-size:10px;font-weight:700;color:${st.col};margin-bottom:4px">${st.txt}</div>${o.permMedio?`<div title="${esc(o.permMedio.motivo||'Permiso de medio día')}" style="font-size:9px;font-weight:700;color:var(--amber);margin-bottom:3px">📋 Permiso ½ día</div>`:''}${o.estado==='libre'?'':barra}${chips}${chipsEnt}${mas}</div>`;
+      <div style="font-size:10px;font-weight:700;color:${st.col};margin-bottom:4px">${st.txt}</div>${o.permMedio?`<div title="${esc(o.permMedio.motivo||'Permiso de medio día')}" style="font-size:9px;font-weight:700;color:var(--amber);margin-bottom:3px">📋 Permiso ½ día</div>`:''}${(o.visitas||[]).map(v=>`<div title="${esc([v.proyecto,v.lugar,v.nota].filter(Boolean).join(' · '))}" style="font-size:9px;font-weight:700;color:#35c5d8;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🏢 Visita${v.fr<1?' ½':''} · ${esc(v.proyecto||'')}</div>`).join('')}${o.estado==='libre'?'':barra}${chips}${chipsEnt}${mas}</div>`;
   }).join('');
   const nameJs = String(name).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
   const btn = 'font-size:11px;padding:3px 10px;border-radius:6px;border:0.5px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-family:var(--font)';
@@ -22245,7 +22431,7 @@ function pdmRenderSemana(name){
     </div>
     <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px">${celdas}</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:9.5px;color:var(--dim)">
-      <span><b style="color:var(--green)">■</b> Libre</span><span><b style="color:var(--amber)">■</b> Parcial</span><span><b style="color:var(--accent)">■</b> Ocupado</span><span><b style="color:var(--red)">■</b> Sobre-asignado</span><span><b style="color:#a56cf0">■</b> Vacaciones</span><span><b style="color:var(--amber)">■</b> Permiso</span>
+      <span><b style="color:var(--green)">■</b> Libre</span><span><b style="color:var(--amber)">■</b> Parcial</span><span><b style="color:var(--accent)">■</b> Ocupado</span><span><b style="color:var(--red)">■</b> Sobre-asignado</span><span><b style="color:#a56cf0">■</b> Vacaciones</span><span><b style="color:var(--amber)">■</b> Permiso</span><span><b style="color:#35c5d8">■</b> Visita / reunión</span>
     </div>
   </div>`;
 }
@@ -29185,6 +29371,7 @@ async function supaLoadAll(){
       console.log('✅ Vacaciones cargadas');
     }
     await permisosLoadSupabase();
+    await visitasLoadSupabase();
 
     // 5. Festivos
     const { data: fests } = await _supa.from('festivos').select('*');
