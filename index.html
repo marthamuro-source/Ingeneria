@@ -4392,18 +4392,26 @@ function cronoVisitaFr(nombre, key){
 async function saveVisitaSupabase(rec, action){
   if(!_supa) return;
   try{
-    if(action==='add') await _supa.from('visitas_dia').upsert({id:rec.id, persona:rec.persona, fecha:rec.fecha, fraccion:rec.fr, proyecto:rec.proyecto||null, lugar:rec.lugar||null, nota:rec.nota||null, grupo:rec.grupo||null}, {onConflict:'id'});
+    if(action==='add'){
+      const fila = {id:rec.id, persona:rec.persona, fecha:rec.fecha, fraccion:rec.fr, proyecto:rec.proyecto||null, lugar:rec.lugar||null, nota:rec.nota||null, grupo:rec.grupo||null};
+      const r1 = await _supa.from('visitas_dia').upsert(Object.assign({reporte:rec.reporte||null}, fila), {onConflict:'id'});
+      if(r1 && r1.error){ await _supa.from('visitas_dia').upsert(fila, {onConflict:'id'}); }   // la columna "reporte" aún no existe: se guarda sin ella
+    }
     else await _supa.from('visitas_dia').delete().eq('id', rec.id);
   }catch(e){ console.warn('saveVisitaSupabase error', e); }
 }
 async function visitasLoadSupabase(){
   if(!_supa) return;
   try{
-    const {data, error} = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo');
+    let {data, error} = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo,reporte');
+    if(error){ const r2 = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo'); data = r2.data; error = r2.error; }   // sin columna "reporte"
     if(error || !data) return;                       // la tabla aún no existe: se sigue con lo guardado en el navegador
     const remoto = {};
-    data.forEach(r=>{ remoto[r.id] = {id:r.id, persona:r.persona, fecha:String(r.fecha).slice(0,10), fr:(parseFloat(r.fraccion)>=1?1:0.5), proyecto:r.proyecto||'', lugar:r.lugar||'', nota:r.nota||'', grupo:r.grupo||r.id}; });
-    VISITAS.forEach(v=>{ if(!remoto[v.id]){ remoto[v.id] = v; saveVisitaSupabase(v, 'add'); } });   // lo capturado antes de crear la tabla se sube
+    data.forEach(r=>{ remoto[r.id] = {id:r.id, persona:r.persona, fecha:String(r.fecha).slice(0,10), fr:(parseFloat(r.fraccion)>=1?1:0.5), proyecto:r.proyecto||'', lugar:r.lugar||'', nota:r.nota||'', grupo:r.grupo||r.id, reporte:r.reporte||null}; });
+    VISITAS.forEach(v=>{
+      if(!remoto[v.id]){ remoto[v.id] = v; saveVisitaSupabase(v, 'add'); }
+      else if(v.reporte && !remoto[v.id].reporte){ remoto[v.id].reporte = v.reporte; saveVisitaSupabase(remoto[v.id], 'add'); }   // reporte capturado antes de crear la columna
+    });   // lo capturado antes de crear la tabla se sube
     VISITAS = Object.keys(remoto).map(k=>remoto[k]); visitasSaveLocal();
     if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
   }catch(e){ console.warn('visitasLoadSupabase error', e); }
@@ -4677,6 +4685,94 @@ function visitaGuardar(){
   if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
   if(window._visDesdePlan && typeof planOpen==='function') planOpen();
   if(typeof curView!=='undefined' && curView==='reporteo' && REP_ROWS.length) renderReporteo();
+}
+// ── Reporte de la visita / reunión: qué se hizo, qué se acordó ──
+function visitaPuedeReportar(v){
+  if(!v) return false;
+  if(typeof _userRole!=='undefined' && _userRole==='proyectista'){
+    if(!visitaMismaPersona(v.persona, _miNombre)) return false;
+    if(v.fecha !== repDateKey(new Date())) return false;                       // igual que el reporte diario: solo el día de hoy
+    if(typeof repHorarioCerrado==='function' && repHorarioCerrado()) return false;
+    return true;
+  }
+  return true;   // administración puede capturar o corregir cualquiera
+}
+function visitaReporteModal(id){
+  const v = VISITAS.find(function(x){ return x.id===id; }); if(!v) return;
+  const puede = visitaPuedeReportar(v);
+  const old = document.getElementById('visRepBg'); if(old) old.remove();
+  const inp = 'width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 10px;color:var(--text);font-family:var(--font);font-size:12px;resize:vertical';
+  const lbl = 'font-size:11px;color:var(--dim);display:block;margin:10px 0 4px';
+  const r = v.reporte || {};
+  const dm = v.fecha.slice(8,10)+'/'+v.fecha.slice(5,7);
+  const bg = document.createElement('div');
+  bg.id = 'visRepBg'; bg.className = 'pa-modal-bg open'; bg.style.zIndex = '100004';
+  bg.innerHTML = '<div class="pa-modal" style="max-width:480px;padding:20px 22px" onclick="event.stopPropagation()">'
+    + '<div class="pa-modal-title" style="margin-bottom:4px">🏢 Reporte de la visita / reuni&oacute;n</div>'
+    + '<div style="font-size:12px;color:#35c5d8;margin-bottom:2px;padding:8px 12px;background:rgba(14,165,183,.1);border-radius:6px"><b>'+planCancelEsc(v.proyecto||'')+'</b>'+(v.lugar?' &middot; '+planCancelEsc(v.lugar):'')+' &middot; '+planCancelEsc(v.persona.split(' ').slice(0,2).join(' '))+' &middot; '+dm+(v.fr<1?' &middot; media jornada':' &middot; d&iacute;a completo')+(v.nota?'<div style="font-size:11px;color:var(--dim);margin-top:3px">'+planCancelEsc(v.nota)+'</div>':'')+'</div>'
+    + '<label style="'+lbl+'">&iquest;Qu&eacute; se hizo en la visita / reuni&oacute;n? *</label>'
+    + '<textarea id="visRepTexto" rows="5" maxlength="1500" '+(puede?'':'readonly')+' placeholder="Describe lo que se hizo, con qui&eacute;n, qu&eacute; se revis&oacute; o resolvi&oacute;..." style="'+inp+'">'+planCancelEsc(r.texto||'')+'</textarea>'
+    + '<label style="'+lbl+'">Acuerdos o pendientes (opcional)</label>'
+    + '<textarea id="visRepAcuerdos" rows="3" maxlength="800" '+(puede?'':'readonly')+' placeholder="Acuerdos, compromisos, siguientes pasos..." style="'+inp+'">'+planCancelEsc(r.acuerdos||'')+'</textarea>'
+    + (r.por?'<div style="font-size:10.5px;color:var(--dim);margin-top:6px">Reportado por '+planCancelEsc(r.por)+(r.ts?' &middot; '+planCancelEsc(String(r.ts).slice(0,16).replace('T',' ')):'')+'</div>':'')
+    + (!puede && _userRole==='proyectista' ? '<div style="font-size:10.5px;color:var(--amber);margin-top:8px">Solo puedes reportar tu visita el mismo d&iacute;a y dentro del horario de reporte.</div>' : '')
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="pa-btn pa-btn-ghost" onclick="document.getElementById(\'visRepBg\').remove()">'+(puede?'Cancelar':'Cerrar')+'</button>'+(puede?'<button class="pa-btn pa-btn-primary" onclick="visitaReporteGuardar(\''+v.id+'\')">Guardar reporte</button>':'')+'</div>'
+    + '</div>';
+  bg.onclick = function(e){ if(e.target===bg) bg.remove(); };
+  document.body.appendChild(bg);
+}
+function visitaReporteGuardar(id){
+  const v = VISITAS.find(function(x){ return x.id===id; }); if(!v || !visitaPuedeReportar(v)) return;
+  const texto = (document.getElementById('visRepTexto').value||'').trim();
+  const acuerdos = (document.getElementById('visRepAcuerdos').value||'').trim();
+  if(!texto){ alert('Escribe qué se hizo en la visita o reunión.'); return; }
+  v.reporte = {texto, acuerdos, por:(typeof _miNombre!=='undefined' && _miNombre) || 'Administrador', ts:new Date().toISOString()};
+  visitasSaveLocal(); saveVisitaSupabase(v, 'add');
+  const bg = document.getElementById('visRepBg'); if(bg) bg.remove();
+  if(typeof _userRole!=='undefined' && _userRole==='proyectista' && typeof notifAdd==='function'){
+    try{ notifAdd('🏢', ((_miNombre||'').split(' ')[0])+' reportó su visita / reunión', (v.proyecto||'')+': '+texto.slice(0,60), 'avance', false); }catch(e){}
+  }
+  if(typeof visitaPanelProyectista==='function' && document.getElementById('calProyVisitas')) visitaPanelProyectista(v.fecha);
+  if(document.getElementById('cronoCalProyWrap') && typeof renderCronoCalProyectista==='function' && _userRole==='proyectista') renderCronoCalProyectista();
+  if(document.getElementById('planModalBg') && typeof planOpen==='function') planOpen();
+  if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
+}
+// Tarjetas de las visitas del día en el reporte diario del proyectista
+function visitaPanelProyectista(fecha){
+  const host = document.getElementById('calProyVisitas'); if(!host) return;
+  const vs = cronoVisitasDia(_miNombre||'', fecha);
+  if(!vs.length){ host.innerHTML = ''; return; }
+  host.innerHTML = vs.map(function(v){
+    const ok = !!(v.reporte && v.reporte.texto), puede = visitaPuedeReportar(v);
+    return '<div style="margin-top:12px;padding:12px 14px;border-radius:10px;background:rgba(14,165,183,.08);border:0.5px solid rgba(14,165,183,.4)">'
+      + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:13px;font-weight:600;color:#35c5d8">🏢 Visita / reuni&oacute;n'+(v.fr<1?' (media jornada)':' (d&iacute;a completo)')+'</span><span style="font-size:11.5px;color:var(--text)">'+planCancelEsc(v.proyecto||'')+(v.lugar?' &middot; '+planCancelEsc(v.lugar):'')+'</span><span style="flex:1"></span>'
+      + (ok?'<span style="font-size:11px;color:var(--green)">✓ Reportada</span>':'<span style="font-size:11px;color:var(--amber)">Falta reportar qu&eacute; se hizo</span>')+'</div>'
+      + (v.nota?'<div style="font-size:11px;color:var(--dim);margin-top:4px">'+planCancelEsc(v.nota)+'</div>':'')
+      + (ok?'<div style="font-size:12px;color:var(--text);margin-top:8px;white-space:pre-wrap">'+planCancelEsc(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div style="font-size:11px;color:var(--dim);margin-top:4px;white-space:pre-wrap"><b>Acuerdos:</b> '+planCancelEsc(v.reporte.acuerdos)+'</div>':''):'')
+      + '<div style="margin-top:10px"><button class="pa-btn '+(ok?'pa-btn-ghost':'pa-btn-primary')+'" onclick="visitaReporteModal(\''+v.id+'\')">'+(puede?(ok?'Editar reporte':'📝 Reportar la visita'):'Ver reporte')+'</button></div>'
+      + '</div>';
+  }).join('');
+}
+// Bloque de visitas / reuniones de un día, con su reporte (vista de administración y PDF)
+function visitaBloqueDia(fecha, pdf){
+  const vs = VISITAS.filter(function(v){ return v.fecha===fecha; }).sort(function(a,b){ return a.persona.localeCompare(b.persona); });
+  if(!vs.length) return '';
+  const e = planCancelEsc;
+  if(pdf){
+    return '<div class="sec">Visitas / reuniones del d&iacute;a</div>' + vs.map(function(v){
+      const ok = v.reporte && v.reporte.texto;
+      return '<div class="rep-card"><div class="rep-head"><span class="rep-name">'+e(v.persona.split(' ').slice(0,2).join(' '))+'</span><span class="rep-tag" style="background:#cffafe;color:#155e75">Visita'+(v.fr<1?' &frac12;':'')+'</span>'+(v.proyecto?'<span class="rep-folio">'+e(v.proyecto)+'</span>':'')+(v.lugar?'<span class="rep-folio">'+e(v.lugar)+'</span>':'')+'</div>'
+        + (ok?'<div class="rep-nota" style="white-space:pre-wrap">'+e(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div class="rep-cant" style="white-space:pre-wrap">Acuerdos: '+e(v.reporte.acuerdos)+'</div>':''):'<div class="rep-nota" style="color:#b91c1c">Sin reporte de lo realizado.</div>')+'</div>';
+    }).join('');
+  }
+  return '<div style="margin-top:12px;padding-top:12px;border-top:0.5px solid var(--border)"><div style="font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">🏢 Visitas / reuniones ('+vs.length+')</div>'
+    + vs.map(function(v){
+      const ok = v.reporte && v.reporte.texto;
+      return '<div onclick="visitaReporteModal(\''+v.id+'\')" style="padding:10px 12px;margin-bottom:6px;border-radius:8px;background:rgba(14,165,183,.08);border:0.5px solid rgba(14,165,183,.35);cursor:pointer">'
+        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:var(--text)">'+e(v.persona.split(' ').slice(0,2).join(' '))+'</span><span style="font-size:10px;padding:1px 6px;border-radius:10px;background:rgba(14,165,183,.18);color:#35c5d8">Visita'+(v.fr<1?' ½':'')+'</span><span style="font-size:11px;color:var(--dim)">'+e(v.proyecto||'')+(v.lugar?' · '+e(v.lugar):'')+'</span><span style="flex:1"></span>'+(ok?'<span style="font-size:10.5px;color:var(--green)">✓ reportada</span>':'<span style="font-size:10.5px;color:var(--amber)">sin reporte</span>')+'</div>'
+        + (ok?'<div style="font-size:12px;color:var(--text);margin-top:6px;white-space:pre-wrap">'+e(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div style="font-size:11px;color:var(--dim);margin-top:3px;white-space:pre-wrap"><b>Acuerdos:</b> '+e(v.reporte.acuerdos)+'</div>':''):'')
+        + '</div>';
+    }).join('') + '</div>';
 }
 function visitaQuitarDia(id){
   const v = VISITAS.find(function(x){ return x.id===id; }); if(!v) return;
@@ -5846,6 +5942,8 @@ function justGet(fecha, persona){
   }
   const _pm = cronoPermisoDia(persona, fecha);
   if(_pm && _pm.fr>=1) return { motivo: 'Permiso'+(_pm.motivo?': '+_pm.motivo:''), justificadoPor: 'Sistema', creado: '' };
+  { const _vs = (typeof cronoVisitasDia==='function') ? cronoVisitasDia(persona, fecha).filter(v=>v.reporte && v.reporte.texto) : [];
+    if(_vs.length) return { motivo: 'Visita / reunión reportada: '+(_vs[0].proyecto||''), justificadoPor: 'Sistema', creado: '', esVisita: true }; }
   return null;
 }
 async function justLoad(){
@@ -11079,8 +11177,9 @@ function planBuildHTML() {
 
         _vis.forEach(function(v){
           var _vt = [v.proyecto, v.lugar, v.nota].filter(Boolean).join(' · ');
+          if(v.reporte && v.reporte.texto) _vt += ' — Reporte: '+v.reporte.texto.slice(0,160);
           h += '<div title="Visita / reunión'+(v.fr<1?' (media jornada)':' (día completo)')+': '+planCancelEsc(_vt)+'" style="padding:3px 5px;background:rgba(14,165,183,.22);border-left:3px solid #0ea5b7;margin-bottom:2px;position:relative">'
-            + '<div style="font-size:8px;font-weight:800;color:#35c5d8">🏢 VISITA'+(v.fr<1?' ½':'')+'</div>'
+            + '<div onclick="event.stopPropagation();visitaReporteModal(\''+v.id+'\')" style="cursor:pointer;font-size:8px;font-weight:800;color:#35c5d8">🏢 VISITA'+(v.fr<1?' ½':'')+((v.reporte&&v.reporte.texto)?' ✓':' · sin reporte')+'</div>'
             + '<div style="font-size:9px;font-weight:700;color:#35c5d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(v.proyecto||'')+'</div>'
             + (v.lugar?'<div style="font-size:8px;color:#35c5d8;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(v.lugar)+'</div>':'')
             + '<span title="Quitar esta visita" onclick="event.stopPropagation();visitaQuitarDia(\''+v.id+'\')" style="position:absolute;top:1px;right:3px;font-size:9px;color:#35c5d8;cursor:pointer">✕</span>'
@@ -12013,7 +12112,7 @@ function renderCronoCalProyectista(){
       <div style="font-size:11px;font-weight:${esHoy?'700':'500'};color:${esHoy?'var(--accent)':esFinSem||esFuturo?'var(--dim)':'var(--text)'}">${d}</div>
       ${esHoy?`<div style="font-size:9px;color:var(--accent);margin-top:3px;font-weight:600">${yaReporto?'✓ Reportado':'→ Reportar'}</div>`:''}
       ${!esHoy && yaReporto?`<div style="font-size:9px;color:var(--green);margin-top:3px">✓ ${reps.length} rep.</div>`:''}
-      ${!esHoy && !yaReporto && justif?`<div style="font-size:9px;color:#c084fc;margin-top:3px">${justif.esVacacion?'🏖️ Vacaciones':'🔖 Justificado'}</div>`:''}
+      ${!esHoy && !yaReporto && justif?`<div style="font-size:9px;color:#c084fc;margin-top:3px">${justif.esVacacion?'🏖️ Vacaciones':justif.esVisita?'🏢 Visita reportada':'🔖 Justificado'}</div>`:''}
       ${!esHoy && !yaReporto && !justif && !esFinSem && !esFuturo?`<div style="font-size:9px;color:rgba(255,92,92,.5);margin-top:3px">Sin reporte</div>`:''}
     </div>`;
   }
@@ -12021,12 +12120,12 @@ function renderCronoCalProyectista(){
   html+=`</div></div>`;
 
   // Panel de reporte de hoy
-  html+=`<div id="calProyPanelHoy" style="margin-top:12px"></div>`;
+  html+=`<div id="calProyVisitas"></div><div id="calProyPanelHoy" style="margin-top:12px"></div>`;
 
   el.innerHTML=html;
 
   // Si estamos en el mes actual, mostrar panel de hoy automáticamente
-  if(esEsteMes) renderCalProyPanelHoy(hoyStr, misReportesPorDia[hoyStr]||[]);
+  if(esEsteMes){ visitaPanelProyectista(hoyStr); renderCalProyPanelHoy(hoyStr, misReportesPorDia[hoyStr]||[]); }
 }
 
 function calProySelDia(fecha){
@@ -12039,6 +12138,7 @@ function calProySelDia(fecha){
       misReportesPorDia[r.fecha].push({...r, actividadId:item.actividadId, proyecto:item.proyecto});
     });
   });
+  visitaPanelProyectista(fecha);
   renderCalProyPanelHoy(fecha, misReportesPorDia[fecha]||[]);
 }
 
@@ -12960,6 +13060,7 @@ function calDiaGenerarPDF(fecha){
         : `${r.nota?`<div class="rep-nota">${r.nota}</div>`:''}${r.cantidad?`<div class="rep-cant">+${r.cantidad} ${r.unidad||''}</div>`:''}`}
     </div>`;
   }).join('') : `<div style="font-size:11px;color:#6b7280">Sin reportes registrados este día.</div>`}
+  ${visitaBloqueDia(fecha, true)}
   <div class="sec">Sin reportar / justificaciones</div>
   ${sinReportar.length ? sinReportar.map(m=>{
     const j = justGet(fecha, m);
@@ -13350,6 +13451,8 @@ function renderCronoCalendario(){
     } else {
       html += `<div style="text-align:center;color:var(--dim);font-size:12px;padding:8px 0 14px">Sin reportes este día</div>`;
     }
+
+    html += visitaBloqueDia(calDiaSeleccionado, false);
 
     if(requiereReporte && sinReportar.length){
       const sinJustificar = sinReportar.filter(m=>!justGet(calDiaSeleccionado,m));
