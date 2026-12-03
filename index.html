@@ -17768,6 +17768,34 @@ function pfRegInsumo(pid, key, sub, accion){
 // ── Fases con validación ──
 function pfToggleOk(pid, key, i, on){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); e.ok = e.ok||[]; e.ok[i] = !!on; pfGuarda(p); }
 function pfIniciarFase(pid, key){ const p = pfProy(pid); const e = pfEt(p, key); e.estado = 'en_curso'; pfLog(p, e.num+' · '+e.nombre+' iniciada'); pfGuarda(p); }
+// Entregables mínimos que se omiten con un motivo (a veces no aplican): cuentan como resueltos para poder avanzar
+function pfEntResuelto(e, i){ return !!((e.ok||[])[i] || (e.omit||{})[i]); }
+function pfOmitirEntregables(pid, key, uno){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key);
+  const pend = e.entregables.map(function(_,i){ return i; }).filter(function(i){ return !pfEntResuelto(e, i); });
+  const todos = (uno===undefined), lista = todos ? pend : pend.filter(function(i){ return i===uno; });
+  if(!lista.length) return;
+  const nombres = lista.map(function(i){ return e.entregables[i]; }).join(', ');
+  pfForm({ titulo: todos ? 'Avanzar sin completar los entregables' : 'Omitir entregable', sub:(e.num||e.key)+' · '+e.nombre+' — se omite: '+nombres+'. Queda registrado en la bitácora con su motivo.', btn: todos ? 'Omitir y avanzar' : 'Omitir',
+    campos:[ {k:'motivo',l:'Motivo',t:'textarea',req:true,ph:'Por qué no se completa (ej. el cliente no lo requirió, ya se entregó por otro medio…)'} ],
+    ok:function(v){
+      e.omit = e.omit || {};
+      lista.forEach(function(i){ e.omit[i] = { motivo:v.motivo, fecha:pfHoy(), por:(typeof _miNombre!=='undefined' && _miNombre) || '' }; });
+      pfLog(p, e.num+' · '+e.nombre+': entregable omitido ('+nombres+'). Motivo: '+v.motivo);
+      pfGuarda(p);
+      if(todos && e.estado==='en_curso'){ setTimeout(function(){ if(e.validadores.length) pfEnviarValidacion(pid, key); else pfCompletarFase(pid, key); }, 60); }
+    } });
+}
+function pfDeshacerOmitir(pid, key, i){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); if(!e.omit || !e.omit[i]) return;
+  delete e.omit[i]; pfLog(p, e.num+' · '+e.nombre+': se retomó el entregable «'+e.entregables[i]+'»'); pfGuarda(p);
+}
+function pfEntHtml(pid, e, t, i){
+  const ok = (e.ok||[])[i], om = (e.omit||{})[i], bloq = e.estado==='completada';
+  const btn = 'padding:1px 8px;font-size:10.5px;margin-left:4px';
+  if(om) return '<label class="om" style="color:var(--amber);cursor:default" title="'+pfEsc('Omitido el '+pfFmt(om.fecha)+(om.por?' por '+om.por:'')+': '+om.motivo)+'"><input type="checkbox" disabled><span style="text-decoration:line-through">'+pfEsc(t)+'</span><span class="pf-chip a">Omitido · '+pfEsc(om.motivo)+'</span>'+(bloq?'':'<button class="pf-btn" style="'+btn+'" onclick="event.preventDefault();event.stopPropagation();pfDeshacerOmitir(\''+pid+'\',\''+e.key+'\','+i+')">Deshacer</button>')+'</label>';
+  return '<label class="'+(ok?'ok':'')+'"><input type="checkbox" '+(ok?'checked':'')+' '+(bloq?'disabled':'')+' onchange="pfToggleOk(\''+pid+'\',\''+e.key+'\','+i+',this.checked)">'+pfEsc(t)+((!ok && !bloq)?'<button class="pf-btn" title="Omitir este entregable (se pide el motivo)" style="'+btn+'" onclick="event.preventDefault();event.stopPropagation();pfOmitirEntregables(\''+pid+'\',\''+e.key+'\','+i+')">Omitir</button>':'')+'</label>';
+}
 function pfCompletarFase(pid, key){ const p = pfProy(pid); const e = pfEt(p, key); e.estado = 'completada'; pfLog(p, e.num+' · '+e.nombre+' completada'); pfGuarda(p); }
 function pfEnviarValidacion(pid, key){
   const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); const val = e.validadores[e.valIdx];
@@ -18153,13 +18181,13 @@ function pfInsumoHtml(p, e, ins, sub){
   return `<div class="pf-ins"><div class="pf-line">${estado}${corr}<span style="flex:1"></span>${acc}${edit}</div>${datos}</div>`;
 }
 function pfFaseAcciones(p, e){
-  const b = [], pid = p.id, completos = e.entregables.every((_,i)=>(e.ok||[])[i]);
+  const b = [], pid = p.id, completos = e.entregables.every((_,i)=>pfEntResuelto(e, i));
   if(e.estado==='pendiente') b.push(`<button class="pf-btn" onclick="pfIniciarFase('${pid}','${e.key}')">Iniciar fase</button>`);
   if(e.estado!=='en_validacion') b.push(`<button class="pf-btn" onclick="pfAsigDesdeEtapa('${pid}','${e.key}')">Asignar actividad</button>`);
   if(e.estado==='en_curso'){
     if(e.validadores.length) b.push(`<button class="pf-btn pri" ${completos?'':'disabled title="Marca todos los entregables mínimos"'} onclick="pfEnviarValidacion('${pid}','${e.key}')">Enviar a validación</button>`);
     else b.push(`<button class="pf-btn ok" ${completos?'':'disabled title="Marca todos los entregables mínimos"'} onclick="pfCompletarFase('${pid}','${e.key}')">Marcar completada</button>`);
-    if(!completos) b.push(`<span class="pf-note" style="align-self:center">Faltan entregables mínimos</span>`);
+    if(!completos){ b.push(`<button class="pf-btn" title="Omitir los entregables que faltan, con un motivo, y avanzar" onclick="pfOmitirEntregables('${pid}','${e.key}')">Avanzar sin completar</button>`); b.push(`<span class="pf-note" style="align-self:center">Faltan entregables mínimos</span>`); }
   }
   if(e.estado==='en_validacion') b.push(`<button class="pf-btn pri" onclick="pfResultadoValidacion('${pid}','${e.key}')">Registrar resultado de ${pfEsc(pfVL(e, e.valIdx))}</button>`);
   return b.join('');
@@ -18266,7 +18294,7 @@ function pfEtapaHtml(p, e, esCur){
   }
   else if(e.tipo==='fase'){
     body = `${e.insumo?pfInsumoHtml(p, e, e.insumo, true):''}
-      <div><div class="pf-stype" style="margin-bottom:6px">Entregables mínimos</div><div class="pf-ent">${e.entregables.map((t,i)=>`<label class="${(e.ok||[])[i]?'ok':''}"><input type="checkbox" ${(e.ok||[])[i]?'checked':''} ${e.estado==='completada'?'disabled':''} onchange="pfToggleOk('${pid}','${e.key}',${i},this.checked)">${pfEsc(t)}</label>`).join('')}</div></div>
+      <div><div class="pf-stype" style="margin-bottom:6px">Entregables mínimos</div><div class="pf-ent">${e.entregables.map((t,i)=>pfEntHtml(pid, e, t, i)).join('')}</div></div>
       ${pfTercerosHtml(p, e)}
       ${e.validadores.length?`<div class="pf-chain"><span class="pf-stype">Validación</span>${e.validadores.map((v,i)=>`<span class="pf-chip ${i<e.valIdx||e.estado==='completada'?'g':(i===e.valIdx&&e.estado==='en_validacion'?'v':'')}">${e.valPasos&&e.valPasos[i]?pfEsc(e.valPasos[i])+' · ':''}${pfEsc(pfVL(e, i))}</span>`).join('<span style="color:var(--dim)">→</span>')}${e.ciclos?`<span class="pf-chip a">${e.ciclos} ciclo${e.ciclos>1?'s':''} de observaciones</span>`:''}</div>`:''}
       ${(e.validaciones||[]).length?`<ul class="pf-hist">${e.validaciones.map(v=>`<li>${pfFmt(v.fecha)} · ${pfEsc(v.label||PF_VALIDADOR[v.val]||v.val)}: <b style="color:var(--${v.res==='aprobado'?'green':'amber'})">${v.res==='aprobado'?'Aprobado':'Con observaciones'}</b>${v.medio?' · '+pfEsc(v.medio):''}${v.nota?' · '+pfEsc(v.nota):''}</li>`).join('')}</ul>`:''}
