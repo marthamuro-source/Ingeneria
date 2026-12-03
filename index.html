@@ -17158,7 +17158,7 @@ const PF_PLANTILLA = [
   {f:2, key:'G1',  num:'G1', tipo:'gis',    nombre:'Compartir con GIS · Planeación en VETRO', gis:'Carga de ruta, asignación de materiales y mano de obra, reporte de presupuesto (BOM y PET).', comparte:'Levantamiento digital aceptado (KMZ 1.0)'},
   {f:2, key:'F2',  num:'07–08', tipo:'fase', nombre:'Anteproyecto', ola:'OLA 2–3 semanas', entregables:['KMZ 2.0','DWG','Planimetría'], validadores:['sergio'], valPasos:['08 Revisión']},
   {f:2, key:'F3',  num:'09', tipo:'fase',   nombre:'Imprime y comparte planos', entregables:['Planos impresos'], validadores:[]},
-  {f:2, key:'L10', num:'10–12', tipo:'fase', nombre:'Levantamiento físico, topográfico y geotecnia', ola:'OLA 3 meses · Ingeniería y terceros', entregables:['Topografía','Geotecnia','Redline','KMZ','Reporte fotográfico'], validadores:['direccion'], valPasos:['12 Sesión de presentación de levantamientos']},
+  {f:2, key:'L10', num:'10–12', tipo:'fase', nombre:'Levantamiento físico, topográfico y geotecnia', ola:'OLA 3 meses · Ingeniería y terceros', entregables:['Levantamiento físico','Topografía','Geotecnia'], validadores:['direccion'], valPasos:['12 Sesión de presentación de levantamientos']},
   {f:2, key:'H13', num:'13', tipo:'hito',   nombre:'Confirma y actualiza avance de proyecto', campo:'Confirmado con Dirección PMO Infra'},
   {f:3, key:'X1',  num:'Insumo', tipo:'insumo', nombre:'Censo de afectación (se solicita en 06)', de:'Permisos'},
   {f:3, key:'XT',  num:'Insumo', tipo:'insumo', nombre:'Infraestructura de terceros CFE y Telmex (se solicita en 06)', de:'Terceros (CFE / Telmex)'},
@@ -17269,6 +17269,90 @@ function pfDel(ids){
 // ── Modelo ──
 function pfClon(o){ return JSON.parse(JSON.stringify(o)); }
 // Construye las etapas de un proyecto a partir de una plantilla (tpl = datos de la plantilla; sin tpl usa la base "Proceso Nov2026")
+// Sub-entregables por defecto de cada tarjeta (por nombre). Cada proyecto guarda su propia copia en e.subs[nombre] en cuanto se toca.
+const PF_SUBS_DEF = {
+  'Levantamiento físico':['Reporte fotográfico','Redline','KMZ'],
+  'Topografía':['Archivo DWG (curvas de nivel, malla UTM, perfiles de altimetría y cortes transversales)','Plantas','Archivo .las con nube de puntos'],
+  'Geotecnia':['Reporte fotográfico','Informe de estudios']
+};
+function pfSubGet(e, name){
+  const s = (e.subs||{})[name]; if(s) return { items:s.items||[], ok:s.ok||{}, omit:s.omit||{} };
+  const d = PF_SUBS_DEF[name]; return { items: d ? d.slice() : [], ok:{}, omit:{} };
+}
+function pfSubOk(e, i, s, j){ return !!s.ok[j] || (!!(e.ok||[])[i] && !s.omit[j]); }
+// Devuelve la copia guardable de los sub-entregables de la tarjeta i (si la tarjeta ya estaba hecha, deja marcados los que lo estaban)
+function pfSubW(e, i){
+  const name = String(e.entregables[i]); e.subs = e.subs || {};
+  if(!e.subs[name]){ const g = pfSubGet(e, name), hecha = !!(e.ok||[])[i]; g.items = g.items.slice(); g.items.forEach(function(_,j){ if(hecha && !g.omit[j]) g.ok[j] = true; }); e.subs[name] = g; }
+  else if((e.ok||[])[i]){ const w = e.subs[name]; w.ok = w.ok||{}; w.omit = w.omit||{}; w.items.forEach(function(_,j){ if(!w.omit[j]) w.ok[j] = true; }); }
+  return e.subs[name];
+}
+// La tarjeta queda Hecha cuando todos sus entregables están resueltos (hechos u omitidos); si se reabre uno, vuelve a En curso
+function pfSubSync(e, i){
+  const name = String(e.entregables[i]), s = pfSubGet(e, name); if(!s.items.length) return;
+  const res = s.items.map(function(_,j){ return !!(s.ok[j] || s.omit[j]); }), todos = res.every(Boolean), algun = s.items.some(function(_,j){ return !!s.ok[j]; });
+  e.ok = e.ok||[]; e.omit = e.omit||{}; e.curso = e.curso||[];
+  const auto = e.omit[i] && e.omit[i].auto;
+  if(todos && algun){ e.ok[i] = true; e.curso[i] = false; if(auto) delete e.omit[i]; }
+  else if(todos){ e.ok[i] = false; e.omit[i] = { motivo:'Se omitieron todos los entregables de la tarjeta', fecha:pfHoy(), por:(typeof _miNombre!=='undefined' && _miNombre) || '', auto:true }; }
+  else { e.ok[i] = false; if(auto) delete e.omit[i]; }
+}
+function pfSubTog(pid, key, i, j, on){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key), w = pfSubW(e, i);
+  if(on) w.ok[j] = true; else delete w.ok[j];
+  pfSubSync(e, i); pfLog(p, (e.num||e.key)+' · '+e.nombre+' · '+e.entregables[i]+': «'+w.items[j]+'» '+(on?'hecho':'reabierto')); pfGuarda(p);
+}
+function pfSubOmitir(pid, key, i, j){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key), nom = String(pfSubGet(e, String(e.entregables[i])).items[j]);
+  pfForm({ titulo:'Omitir entregable', sub:(e.num||e.key)+' · '+e.entregables[i]+' — se omite: '+nom+'. Queda registrado en la bitácora con su motivo.', btn:'Omitir',
+    campos:[ {k:'motivo',l:'Motivo',t:'textarea',req:true,ph:'Por qué no aplica o no se hace (ej. el cliente no lo requirió…)'} ],
+    ok:function(v){
+      const w = pfSubW(e, i); delete w.ok[j]; w.omit[j] = { motivo:v.motivo, fecha:pfHoy(), por:(typeof _miNombre!=='undefined' && _miNombre) || '' };
+      pfSubSync(e, i); pfLog(p, (e.num||e.key)+' · '+e.nombre+' · '+e.entregables[i]+': «'+nom+'» omitido. Motivo: '+v.motivo); pfGuarda(p);
+    } });
+}
+function pfSubDeshacer(pid, key, i, j){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key), w = pfSubW(e, i); if(!w.omit[j]) return;
+  delete w.omit[j]; pfSubSync(e, i); pfLog(p, (e.num||e.key)+' · '+e.nombre+' · '+e.entregables[i]+': se retomó «'+w.items[j]+'»'); pfGuarda(p);
+}
+function pfSubAdd(pid, key, i){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key);
+  pfForm({ titulo:'Agregar entregable a «'+e.entregables[i]+'»', sub:'Se suma a la lista de esta tarjeta y la tarjeta vuelve a quedar pendiente de ese entregable.', btn:'Agregar',
+    campos:[ {k:'nombre',l:'Entregable',req:true,ph:'Ej. Memoria de cálculo'} ],
+    valida:function(v){ const w = pfSubGet(e, String(e.entregables[i])); return w.items.some(function(x){ return pfNorm(x)===pfNorm(v.nombre); }) ? 'Ya existe un entregable con ese nombre en esta tarjeta.' : ''; },
+    ok:function(v){ const w = pfSubW(e, i); w.items.push(String(v.nombre).trim()); pfSubSync(e, i); pfLog(p, (e.num||e.key)+' · '+e.nombre+' · '+e.entregables[i]+': entregable agregado «'+String(v.nombre).trim()+'»'); pfGuarda(p); } });
+}
+function pfSubDel(pid, key, i, j){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key), w = pfSubW(e, i), nom = w.items[j];
+  if(!confirm('¿Quitar «'+nom+'» de la tarjeta «'+e.entregables[i]+'»?\n\nSolo se quita de la lista (si solo no aplica, mejor usa Omitir, que deja el motivo).')) return;
+  w.items.splice(j,1);
+  const sh = function(o){ const n = {}; Object.keys(o).forEach(function(k){ const x = +k; if(x<j) n[x] = o[k]; else if(x>j) n[x-1] = o[k]; }); return n; };
+  w.ok = sh(w.ok); w.omit = sh(w.omit);
+  pfSubSync(e, i); pfLog(p, (e.num||e.key)+' · '+e.nombre+' · '+e.entregables[i]+': entregable quitado «'+nom+'»'); pfGuarda(p);
+}
+function pfTarjetaAdd(pid, key){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key);
+  pfForm({ titulo:'Agregar tarjeta', sub:(e.num||e.key)+' · '+e.nombre+' — una tarjeta más con su propio seguimiento (estado, quién lo hace, actividades y tercerización).', btn:'Agregar tarjeta',
+    campos:[ {k:'nombre',l:'Nombre de la tarjeta',req:true,ph:'Ej. Batimetría, Estudio de mecánica de suelos…'} ],
+    valida:function(v){ return (e.entregables||[]).some(function(x){ return pfNorm(x)===pfNorm(v.nombre); }) ? 'Ya hay una tarjeta con ese nombre en esta etapa.' : ''; },
+    ok:function(v){
+      const n = String(v.nombre).trim(); e.entregables.push(n); e.ok = e.ok||[]; e.ok[e.entregables.length-1] = false;
+      e.custom = (e.custom||[]).concat([n]);
+      pfLog(p, (e.num||e.key)+' · '+e.nombre+': tarjeta agregada «'+n+'»'); pfGuarda(p);
+    } });
+}
+function pfTarjetaDel(pid, key, i){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key), name = String(e.entregables[i]);
+  const acts = pfActsDe(pid, key, 'ent:'+name).length, ter = (e.terceros||[]).filter(function(x){ return String(x.entregable)===name; }).length;
+  if(!confirm('¿Quitar la tarjeta «'+name+'»?'+((acts||ter)?'\n\nSus '+(acts?acts+' actividad(es)':'')+(acts&&ter?' y ':'')+(ter?ter+' tercerización(es)':'')+' no se borran: quedan en la etapa sin tarjeta.':''))) return;
+  const sh = function(o){ const n = {}; Object.keys(o).forEach(function(k){ const x = +k; if(x<i) n[x] = o[k]; else if(x>i) n[x-1] = o[k]; }); return n; };
+  e.entregables.splice(i,1); if(e.ok) e.ok.splice(i,1); if(e.curso) e.curso.splice(i,1); if(e.quien) e.quien.splice(i,1); if(e.omit) e.omit = sh(e.omit);
+  if(e.subs) delete e.subs[name]; e.custom = (e.custom||[]).filter(function(x){ return x!==name; });
+  (e.terceros||[]).forEach(function(x){ if(String(x.entregable)===name) x.entregable = ''; });
+  const mod = PF_ITEMS.filter(function(v){ return v.tipo==='vinculo' && v.proyecto_id===pid && v.data.faseKey===key && v.data.ref==='ent:'+name; });
+  mod.forEach(function(v){ v.data.ref = ''; });
+  pfLog(p, (e.num||e.key)+' · '+e.nombre+': tarjeta quitada «'+name+'»'); pfPutMany([p].concat(mod)); pfRepinta();
+}
 function pfMkEtapas(st, pid, tpl){
   st = st || {}; const pasos = tpl ? tpl.pasos : PF_PLANTILLA, vals = tpl ? (tpl.validadores||PF_VALIDADOR) : PF_VALIDADOR;
   return pasos.map(t=>{
@@ -17453,8 +17537,53 @@ function pfMigrarV4(){
   pfPutMany(pend);
   return pend.length;
 }
+
+// ── Levantamiento (L10): de 5 entregables planos a 3 tarjetas (Levantamiento físico / Topografía / Geotecnia). Conserva estados, motivos, terceros y actividades ──
+function pfL10Convertir(e){
+  const old = (e.entregables||[]).map(String), ix = n=>old.findIndex(x=>pfNorm(x)===pfNorm(n));
+  if(e.key!=='L10' || e.tipo!=='fase' || ix('Levantamiento físico')>=0) return false;
+  const LEG = ['Reporte fotográfico','Redline','KMZ'], legi = LEG.map(ix);
+  if(legi.every(i=>i<0)) return false;
+  const iT = ix('Topografía'), iG = ix('Geotecnia'), hecha = e.estado==='completada';
+  const ok = i=> i>=0 && (hecha || !!(e.ok||[])[i]), om = i=> i>=0 ? ((e.omit||{})[i]||null) : null, cu = i=> i>=0 && !!(e.curso||[])[i], qu = i=> i>=0 ? ((e.quien||[])[i]||[]) : [];
+  const extras = old.map((x,i)=>[x,i]).filter(x=>x[1]!==iT && x[1]!==iG && legi.indexOf(x[1])<0);
+  const lista = ['Levantamiento físico','Topografía','Geotecnia'].concat(extras.map(x=>x[0]));
+  const nok = [], nomit = {}, ncurso = [], nquien = [], subs = Object.assign({}, e.subs||{});
+  const sL = { items:PF_SUBS_DEF['Levantamiento físico'].slice(), ok:{}, omit:{} };
+  sL.items.forEach((nm,j)=>{ const k = ix(nm); if(ok(k)) sL.ok[j] = true; if(om(k)) sL.omit[j] = om(k); });
+  subs['Levantamiento físico'] = sL;
+  const set = (n, k)=>{ nok[n] = ok(k); if(om(k)) nomit[n] = om(k); ncurso[n] = cu(k); if(qu(k).length) nquien[n] = qu(k).slice(); };
+  set(1, iT); set(2, iG); extras.forEach((x,m)=>set(3+m, x[1]));
+  const qL = []; legi.forEach(k=>qu(k).forEach(v=>{ if(qL.indexOf(v)<0) qL.push(v); })); if(qL.length) nquien[0] = qL;
+  ncurso[0] = legi.some(cu);
+  e.entregables = lista; e.ok = nok; e.omit = nomit; e.curso = ncurso; e.quien = nquien; e.subs = subs;
+  pfSubSync(e, 0);
+  (e.terceros||[]).forEach(t=>{ if(LEG.some(l=>pfNorm(l)===pfNorm(t.entregable))) t.entregable = 'Levantamiento físico'; });
+  return LEG;
+}
+function pfMigrarL10(){
+  const mod = []; let n = 0;
+  PF_ITEMS.filter(i=>i.tipo==='proyecto').forEach(p=>{
+    const e = (p.data.etapas||[]).find(x=>x.key==='L10'); if(!e) return;
+    const antes = pfClon(e), LEG = pfL10Convertir(e); if(!LEG) return;
+    if(!n) pfRespaldoLocal();
+    const vs = PF_ITEMS.filter(v=>v.tipo==='vinculo' && v.proyecto_id===p.id && v.data.faseKey==='L10' && LEG.some(l=>v.data.ref==='ent:'+l));
+    vs.forEach(v=>{ v.data.ref = 'ent:Levantamiento físico'; mod.push(v); });
+    p.data.log = p.data.log||[]; p.data.log.push({ ts:new Date().toISOString(), fecha:pfHoy(), txt:'Levantamiento físico, topográfico y geotecnia: ahora son 3 tarjetas (Levantamiento físico, Topografía y Geotecnia). Se conservó lo registrado.', por:'Sistema' });
+    mod.push(p); n++;
+  });
+  PF_ITEMS.filter(i=>i.tipo==='plantilla').forEach(t=>{
+    const x = (t.data.pasos||[]).find(s=>s.key==='L10'); if(!x || !Array.isArray(x.entregables)) return;
+    const old = x.entregables.map(String), tiene = nm=>old.some(y=>pfNorm(y)===pfNorm(nm));
+    if(tiene('Levantamiento físico') || !['Redline','KMZ','Reporte fotográfico'].some(tiene)) return;
+    x.entregables = ['Levantamiento físico','Topografía','Geotecnia'].concat(old.filter(y=>!['topografia','geotecnia','redline','kmz','reporte fotografico'].includes(pfNorm(y))));
+    mod.push(t); n++;
+  });
+  if(mod.length) pfPutMany(mod);
+  return n;
+}
 function pfMigrar(){
-  const n3 = pfMigrarV3(); const n1 = pfMigrar1(); const n4 = pfMigrarV4(); pfPlantillasAsegurar(); return n1 + n3 + n4;
+  const n3 = pfMigrarV3(); const n1 = pfMigrar1(); const n4 = pfMigrarV4(); pfPlantillasAsegurar(); const nL = pfMigrarL10(); return n1 + n3 + n4 + nL;
 }
 function pfMigrar1(){
   const pend = PF_ITEMS.filter(i=>i.tipo==='proyecto' && (i.data.v||1)<2);
@@ -17810,31 +17939,46 @@ function pfEntQuien(p, e, i){
 function pfEntEstado(p, e, i){
   if((e.omit||{})[i]) return 'omitido';
   if((e.ok||[])[i]) return 'hecho';
-  const t = String(e.entregables[i]);
-  if((e.curso||[])[i] || pfActsDe(p.id, e.key, 'ent:'+t).some(function(a){ return a.estatus==='En progreso'; }) || (e.terceros||[]).some(function(x){ return String(x.entregable)===t; })) return 'curso';
+  const t = String(e.entregables[i]), sg = pfSubGet(e, t);
+  if((e.curso||[])[i] || sg.items.some(function(_,j){ return !!sg.ok[j]; }) || pfActsDe(p.id, e.key, 'ent:'+t).some(function(a){ return a.estatus==='En progreso'; }) || (e.terceros||[]).some(function(x){ return String(x.entregable)===t; })) return 'curso';
   return 'pendiente';
 }
 function pfEntIniciar(pid, key, i){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); e.curso = e.curso||[]; e.curso[i] = true; pfLog(p, (e.num||e.key)+' · '+e.nombre+': «'+e.entregables[i]+'» iniciado'); pfGuarda(p); }
-function pfEntHecho(pid, key, i, on){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); if(e.curso) e.curso[i] = false; e.ok = e.ok||[]; e.ok[i] = !!on; pfLog(p, (e.num||e.key)+' · '+e.nombre+': «'+e.entregables[i]+'» '+(on?'hecho':'reabierto')); pfGuarda(p); }
+function pfEntHecho(pid, key, i, on){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); if(on){ const sg = pfSubGet(e, String(e.entregables[i])); if(sg.items.length){ const w = pfSubW(e, i); w.items.forEach(function(_,j){ if(!w.omit[j]) w.ok[j] = true; }); } } else { e.curso = e.curso||[]; e.curso[i] = true; } if(e.curso && on) e.curso[i] = false; e.ok = e.ok||[]; e.ok[i] = !!on; pfLog(p, (e.num||e.key)+' · '+e.nombre+': «'+e.entregables[i]+'» '+(on?'hecho':'reabierto')); pfGuarda(p); }
 function pfEntQuienTog(pid, key, i, k){
   const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); e.quien = e.quien||[]; const l = (e.quien[i]||[]).slice();
   const ix = l.indexOf(k); if(ix>=0) l.splice(ix,1); else l.push(k); e.quien[i] = l; pfGuarda(p);
 }
 function pfAsigDesdeEntregable(pid, key, i){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); pfAsignarModal(pid, key+'|ent:'+e.entregables[i]); }
+function pfSubFilas(p, e, i, bloq){
+  const pid = p.id, name = String(e.entregables[i]), sg = pfSubGet(e, name), K = "'"+pid+"','"+e.key+"',"+i;
+  const mini = function(txt, fn, tt){ return '<button class="pf-btn" '+(tt?'title="'+tt+'" ':'')+'style="padding:0 7px;font-size:10.5px" onclick="'+fn+'">'+txt+'</button>'; };
+  const filas = sg.items.map(function(t, j){
+    const om = sg.omit[j], ok = pfSubOk(e, i, sg, j);
+    if(om) return '<div style="display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--amber)" title="'+pfEsc('Omitido el '+pfFmt(om.fecha)+(om.por?' por '+om.por:'')+': '+om.motivo)+'"><span style="flex:1;text-decoration:line-through">'+pfEsc(t)+'</span><span class="pf-chip a">Omitido · '+pfEsc(om.motivo)+'</span>'+(bloq?'':mini('Deshacer','pfSubDeshacer('+K+','+j+')'))+'</div>';
+    return '<div style="display:flex;gap:6px;align-items:flex-start;font-size:12px"><input type="checkbox" style="margin-top:2px" '+(ok?'checked':'')+(bloq?' disabled':'')+' onchange="pfSubTog('+K+','+j+',this.checked)"><span style="flex:1;'+(ok?'color:var(--dim)':'')+'">'+pfEsc(t)+'</span>'+((!ok && !bloq)?mini('Omitir','pfSubOmitir('+K+','+j+')','Omitir (se pide el motivo)'):'')+(bloq?'':mini('✕','pfSubDel('+K+','+j+')','Quitar de la lista'))+'</div>';
+  }).join('');
+  return '<div><div class="pf-stype">Entregables</div><div style="display:flex;flex-direction:column;gap:4px">'+filas+'</div>'+(bloq?'':'<div style="margin-top:4px">'+mini('＋ Agregar entregable','pfSubAdd('+K+')')+'</div>')+'</div>';
+}
 function pfEntCard(p, e, i){
   const pid = p.id, t = String(e.entregables[i]), est = pfEntEstado(p, e, i), q = pfEntQuien(p, e, i), bloq = e.estado==='completada', om = (e.omit||{})[i];
   const chip = { pendiente:['','Pendiente'], curso:['v','En curso'], hecho:['g','✓ Hecho'], omitido:['a','Omitido'] }[est];
   const B = function(txt, fn){ return '<button class="pf-btn" style="padding:2px 9px;font-size:11px" onclick="'+fn+'">'+txt+'</button>'; };
   const K = "'"+pid+"','"+e.key+"',"+i;
+  const sg = pfSubGet(e, t), nOm = sg.items.filter(function(_,j){ return !!sg.omit[j]; }).length, nOk = sg.items.filter(function(_,j){ return pfSubOk(e, i, sg, j); }).length;
+  const prog = sg.items.length ? '<span class="pf-note" style="text-transform:none;letter-spacing:0">'+nOk+'/'+(sg.items.length-nOm)+'</span>' : '';
+  const propia = (e.custom||[]).indexOf(t)>=0;
   let acc = '';
   if(!bloq){
     if(est==='pendiente') acc = B('Iniciar','pfEntIniciar('+K+')')+B('Marcar hecho','pfEntHecho('+K+',true)')+B('Omitir','pfOmitirEntregables('+K+')');
     else if(est==='curso') acc = B('Marcar hecho','pfEntHecho('+K+',true)')+B('Omitir','pfOmitirEntregables('+K+')');
     else if(est==='hecho') acc = B('Reabrir','pfEntHecho('+K+',false)');
     else acc = B('Deshacer','pfDeshacerOmitir('+K+')');
+    if(propia) acc += B('Quitar tarjeta','pfTarjetaDel('+K+')');
   }
   const qc = function(k, lbl){ return '<button class="pf-chip '+(q[k]?'g':'')+'" style="cursor:'+(bloq?'default':'pointer')+'" '+(bloq?'disabled':'')+' title="Quién lo hace" onclick="pfEntQuienTog('+K+',\''+k+'\')">'+lbl+'</button>'; };
   let cuerpo = '';
+  if(est!=='omitido' && (sg.items.length || !bloq)) cuerpo += pfSubFilas(p, e, i, bloq);
   if(q.equipo){
     const acts = pfActsDe(pid, e.key, 'ent:'+t);
     cuerpo += '<div><div class="pf-stype">Equipo</div>'+pfMiniActs(acts)+(bloq?'':'<div style="margin-top:4px">'+B('Asignar actividad','pfAsigDesdeEntregable('+K+')')+'</div>')+'</div>';
@@ -17844,7 +17988,7 @@ function pfEntCard(p, e, i){
     cuerpo += '<div><div class="pf-stype">Tercerización</div>'+terc.map(function(x){ return pfTerceroLinea(pid, e, x[0], x[1]); }).join('')+(bloq?'':B('＋ Registrar tercerización',"pfTerceroForm('"+pid+"','"+e.key+"',undefined,"+i+")"))+'</div>';
   }
   if(om) cuerpo += '<div class="pf-note" style="color:var(--amber)" title="'+pfEsc('Omitido el '+pfFmt(om.fecha)+(om.por?' por '+om.por:''))+'">Motivo: '+pfEsc(om.motivo)+'</div>';
-  return '<div class="pf-card '+est+'"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:13px;'+(est==='omitido'?'text-decoration:line-through;color:var(--dim)':'')+'">'+pfEsc(t)+'</b><span class="pf-chip '+chip[0]+'">'+chip[1]+'</span></div>'
+  return '<div class="pf-card '+est+'"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:13px;'+(est==='omitido'?'text-decoration:line-through;color:var(--dim)':'')+'">'+pfEsc(t)+'</b><span class="pf-chip '+chip[0]+'">'+chip[1]+'</span>'+prog+'</div>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="pf-note">Lo hace:</span>'+qc('equipo','👷 Equipo')+qc('tercero','🤝 Tercero')+'</div>'
     + cuerpo + (acc?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">'+acc+'</div>':'') + '</div>';
 }
@@ -17999,7 +18143,8 @@ function pfSugDestino(a, p){
   if(p && fol){ const f = pfEtF(p).folios.find(x=>pfNorm(x.clave)===fol); if(f) return KF+'|'+f.clave; }
   if(/geotec|topograf|levantamiento fisico|redline/.test(t) && has('L10')){
     const eL = p ? (p.data.etapas||[]).find(x=>x.key==='L10') : null;
-    const en = eL ? (eL.entregables||[]).find(x=>typeof x==='string' && x.length>=4 && t.includes(pfNorm(x))) : null;
+    let en = eL ? (eL.entregables||[]).find(x=>typeof x==='string' && x.length>=4 && t.includes(pfNorm(x))) : null;
+    if(!en && eL && /redline/.test(t)) en = (eL.entregables||[]).find(x=>pfNorm(x)==='levantamiento fisico') || null;
     return en ? 'L10|ent:'+en : 'L10|';
   }
   if(/censo/.test(t) && has('X1')) return 'X1|';
@@ -18364,7 +18509,7 @@ function pfEtapaHtml(p, e, esCur){
   }
   else if(e.tipo==='fase'){
     body = `${e.insumo?pfInsumoHtml(p, e, e.insumo, true):''}
-      <div><div class="pf-stype" style="margin-bottom:6px">Entregables mínimos${pfEntResumen(p, e)}</div><div class="pf-entg">${e.entregables.map((t,i)=>pfEntCard(p, e, i)).join('')}</div></div>
+      <div><div class="pf-stype" style="margin-bottom:6px">Entregables mínimos${pfEntResumen(p, e)}</div><div class="pf-entg">${e.entregables.map((t,i)=>pfEntCard(p, e, i)).join('')}</div>${e.estado==='completada'?'':`<div style="margin-top:8px"><button class="pf-btn" style="border-style:dashed" title="Agregar otra tarjeta con su propio seguimiento" onclick="pfTarjetaAdd('${pid}','${e.key}')">＋ Agregar tarjeta</button></div>`}</div>
       ${pfTercerosHtml(p, e)}
       ${e.validadores.length?`<div class="pf-chain"><span class="pf-stype">Validación</span>${e.validadores.map((v,i)=>`<span class="pf-chip ${i<e.valIdx||e.estado==='completada'?'g':(i===e.valIdx&&e.estado==='en_validacion'?'v':'')}">${e.valPasos&&e.valPasos[i]?pfEsc(e.valPasos[i])+' · ':''}${pfEsc(pfVL(e, i))}</span>`).join('<span style="color:var(--dim)">→</span>')}${e.ciclos?`<span class="pf-chip a">${e.ciclos} ciclo${e.ciclos>1?'s':''} de observaciones</span>`:''}</div>`:''}
       ${(e.validaciones||[]).length?`<ul class="pf-hist">${e.validaciones.map(v=>`<li>${pfFmt(v.fecha)} · ${pfEsc(v.label||PF_VALIDADOR[v.val]||v.val)}: <b style="color:var(--${v.res==='aprobado'?'green':'amber'})">${v.res==='aprobado'?'Aprobado':'Con observaciones'}</b>${v.medio?' · '+pfEsc(v.medio):''}${v.nota?' · '+pfEsc(v.nota):''}</li>`).join('')}</ul>`:''}
@@ -18618,7 +18763,13 @@ function pfPlanCambio(p, tp){
     if(!o){ o = busca(prev, n); deAntes = !!o; }
     if(!o) return; usados.add(o); if(deAntes) restauradas.push(o); else mapa[o.key] = n.key;
     Object.keys(o).forEach(k=>{ if(PF_TPL_PROPS.includes(k)) return; if(k==='medio' && typeof o[k]!=='string') return; n[k] = pfClon(o[k]); });
-    if(n.tipo==='fase' && Array.isArray(n.entregables)){ const todos = o.estado==='completada'; n.ok = n.entregables.map((_,i)=>todos || !!(o.ok||[])[i]); }
+    if(n.tipo==='fase' && Array.isArray(n.entregables)){
+      const todos = o.estado==='completada', oe = (o.entregables||[]).map(String);
+      (o.custom||[]).forEach(c=>{ if(!n.entregables.some(x=>pfNorm(x)===pfNorm(c))) n.entregables.push(c); });   // las tarjetas que agregaste a mano se conservan
+      const ix = n.entregables.map(x=>oe.findIndex(y=>pfNorm(y)===pfNorm(x))), om = {}, qu = [];
+      n.ok = ix.map(oi=>todos || (oi>=0 && !!(o.ok||[])[oi])); n.curso = ix.map(oi=>oi>=0 && !!(o.curso||[])[oi]);
+      ix.forEach((oi,i)=>{ if(oi>=0){ if((o.omit||{})[oi]) om[i] = pfClon(o.omit[oi]); if((o.quien||[])[oi]) qu[i] = pfClon(o.quien[oi]); } }); n.omit = om; n.quien = qu;
+    }
     if(n.estado==='en_validacion' && !(n.validadores||[]).length){ n.estado = 'en_curso'; n.valIdx = 0; }
     else if(n.estado!=='completada') n.valIdx = Math.min(n.valIdx||0, Math.max(0,(n.validadores||[]).length-1));
   });
