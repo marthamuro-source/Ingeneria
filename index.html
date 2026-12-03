@@ -17556,6 +17556,9 @@ function pfCss(){
   .pf-stype{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
   .pf-line{font-size:12.5px;color:var(--text);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .pf-warn{font-size:11.5px;color:var(--amber)}
+  .pf-entg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+  .pf-card{border:1px solid var(--border);border-radius:10px;background:var(--surface2);padding:10px 12px;display:flex;flex-direction:column;gap:7px;min-width:0}
+  .pf-card.hecho{border-color:rgba(52,199,123,.45)}.pf-card.curso{border-color:rgba(74,143,212,.6)}.pf-card.omitido{border-color:rgba(245,166,35,.45)}
   .pf-ent{display:flex;flex-wrap:wrap;gap:6px 14px}.pf-ent label{font-size:12px;color:var(--text);display:flex;gap:6px;align-items:center;cursor:pointer}.pf-ent label.ok{color:var(--green)}
   .pf-chain{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px}
   .pf-hist{margin:0;padding-left:16px;font-size:11.5px;color:var(--dim);display:flex;flex-direction:column;gap:2px}.pf-hist b{font-weight:600}
@@ -17796,6 +17799,60 @@ function pfEntHtml(pid, e, t, i){
   if(om) return '<label class="om" style="color:var(--amber);cursor:default" title="'+pfEsc('Omitido el '+pfFmt(om.fecha)+(om.por?' por '+om.por:'')+': '+om.motivo)+'"><input type="checkbox" disabled><span style="text-decoration:line-through">'+pfEsc(t)+'</span><span class="pf-chip a">Omitido · '+pfEsc(om.motivo)+'</span>'+(bloq?'':'<button class="pf-btn" style="'+btn+'" onclick="event.preventDefault();event.stopPropagation();pfDeshacerOmitir(\''+pid+'\',\''+e.key+'\','+i+')">Deshacer</button>')+'</label>';
   return '<label class="'+(ok?'ok':'')+'"><input type="checkbox" '+(ok?'checked':'')+' '+(bloq?'disabled':'')+' onchange="pfToggleOk(\''+pid+'\',\''+e.key+'\','+i+',this.checked)">'+pfEsc(t)+((!ok && !bloq)?'<button class="pf-btn" title="Omitir este entregable (se pide el motivo)" style="'+btn+'" onclick="event.preventDefault();event.stopPropagation();pfOmitirEntregables(\''+pid+'\',\''+e.key+'\','+i+')">Omitir</button>':'')+'</label>';
 }
+// ── Seguimiento independiente por entregable: estado propio, quién lo hace (equipo / tercero / ambos), actividades y tercerización ──
+function pfEntQuien(p, e, i){
+  const t = String(e.entregables[i]), q = { equipo:false, tercero:false };
+  ((e.quien||[])[i]||[]).forEach(function(k){ if(k in q) q[k] = true; });
+  if(pfActsDe(p.id, e.key, 'ent:'+t).length) q.equipo = true;
+  if((e.terceros||[]).some(function(x){ return String(x.entregable)===t; })) q.tercero = true;
+  return q;
+}
+function pfEntEstado(p, e, i){
+  if((e.omit||{})[i]) return 'omitido';
+  if((e.ok||[])[i]) return 'hecho';
+  const t = String(e.entregables[i]);
+  if((e.curso||[])[i] || pfActsDe(p.id, e.key, 'ent:'+t).some(function(a){ return a.estatus==='En progreso'; }) || (e.terceros||[]).some(function(x){ return String(x.entregable)===t; })) return 'curso';
+  return 'pendiente';
+}
+function pfEntIniciar(pid, key, i){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); e.curso = e.curso||[]; e.curso[i] = true; pfLog(p, (e.num||e.key)+' · '+e.nombre+': «'+e.entregables[i]+'» iniciado'); pfGuarda(p); }
+function pfEntHecho(pid, key, i, on){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); if(e.curso) e.curso[i] = false; e.ok = e.ok||[]; e.ok[i] = !!on; pfLog(p, (e.num||e.key)+' · '+e.nombre+': «'+e.entregables[i]+'» '+(on?'hecho':'reabierto')); pfGuarda(p); }
+function pfEntQuienTog(pid, key, i, k){
+  const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); e.quien = e.quien||[]; const l = (e.quien[i]||[]).slice();
+  const ix = l.indexOf(k); if(ix>=0) l.splice(ix,1); else l.push(k); e.quien[i] = l; pfGuarda(p);
+}
+function pfAsigDesdeEntregable(pid, key, i){ const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); pfAsignarModal(pid, key+'|ent:'+e.entregables[i]); }
+function pfEntCard(p, e, i){
+  const pid = p.id, t = String(e.entregables[i]), est = pfEntEstado(p, e, i), q = pfEntQuien(p, e, i), bloq = e.estado==='completada', om = (e.omit||{})[i];
+  const chip = { pendiente:['','Pendiente'], curso:['v','En curso'], hecho:['g','✓ Hecho'], omitido:['a','Omitido'] }[est];
+  const B = function(txt, fn){ return '<button class="pf-btn" style="padding:2px 9px;font-size:11px" onclick="'+fn+'">'+txt+'</button>'; };
+  const K = "'"+pid+"','"+e.key+"',"+i;
+  let acc = '';
+  if(!bloq){
+    if(est==='pendiente') acc = B('Iniciar','pfEntIniciar('+K+')')+B('Marcar hecho','pfEntHecho('+K+',true)')+B('Omitir','pfOmitirEntregables('+K+')');
+    else if(est==='curso') acc = B('Marcar hecho','pfEntHecho('+K+',true)')+B('Omitir','pfOmitirEntregables('+K+')');
+    else if(est==='hecho') acc = B('Reabrir','pfEntHecho('+K+',false)');
+    else acc = B('Deshacer','pfDeshacerOmitir('+K+')');
+  }
+  const qc = function(k, lbl){ return '<button class="pf-chip '+(q[k]?'g':'')+'" style="cursor:'+(bloq?'default':'pointer')+'" '+(bloq?'disabled':'')+' title="Quién lo hace" onclick="pfEntQuienTog('+K+',\''+k+'\')">'+lbl+'</button>'; };
+  let cuerpo = '';
+  if(q.equipo){
+    const acts = pfActsDe(pid, e.key, 'ent:'+t);
+    cuerpo += '<div><div class="pf-stype">Equipo</div>'+pfMiniActs(acts)+(bloq?'':'<div style="margin-top:4px">'+B('Asignar actividad','pfAsigDesdeEntregable('+K+')')+'</div>')+'</div>';
+  }
+  if(q.tercero){
+    const terc = (e.terceros||[]).map(function(x,ix){ return [x,ix]; }).filter(function(x){ return String(x[0].entregable)===t; });
+    cuerpo += '<div><div class="pf-stype">Tercerización</div>'+terc.map(function(x){ return pfTerceroLinea(pid, e, x[0], x[1]); }).join('')+(bloq?'':B('＋ Registrar tercerización',"pfTerceroForm('"+pid+"','"+e.key+"',undefined,"+i+")"))+'</div>';
+  }
+  if(om) cuerpo += '<div class="pf-note" style="color:var(--amber)" title="'+pfEsc('Omitido el '+pfFmt(om.fecha)+(om.por?' por '+om.por:''))+'">Motivo: '+pfEsc(om.motivo)+'</div>';
+  return '<div class="pf-card '+est+'"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:13px;'+(est==='omitido'?'text-decoration:line-through;color:var(--dim)':'')+'">'+pfEsc(t)+'</b><span class="pf-chip '+chip[0]+'">'+chip[1]+'</span></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="pf-note">Lo hace:</span>'+qc('equipo','👷 Equipo')+qc('tercero','🤝 Tercero')+'</div>'
+    + cuerpo + (acc?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto">'+acc+'</div>':'') + '</div>';
+}
+function pfEntResumen(p, e){
+  const c = { hecho:0, curso:0, pendiente:0, omitido:0 };
+  (e.entregables||[]).forEach(function(_,i){ c[pfEntEstado(p, e, i)]++; });
+  return '<span class="pf-note" style="margin-left:8px;text-transform:none;letter-spacing:0">'+c.hecho+' hecho'+(c.hecho===1?'':'s')+(c.curso?' · '+c.curso+' en curso':'')+(c.pendiente?' · '+c.pendiente+' pendiente'+(c.pendiente===1?'':'s'):'')+(c.omitido?' · '+c.omitido+' omitido'+(c.omitido===1?'':'s'):'')+'</span>';
+}
 function pfCompletarFase(pid, key){ const p = pfProy(pid); const e = pfEt(p, key); e.estado = 'completada'; pfLog(p, e.num+' · '+e.nombre+' completada'); pfGuarda(p); }
 function pfEnviarValidacion(pid, key){
   const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); const val = e.validadores[e.valIdx];
@@ -17920,14 +17977,17 @@ function pfDestinos(p){
     } else if(t.tipo==='bobinas'){
       L.push({ v:t.key+'|', t:'F'+t.f+' · '+rot+t.nombre+' (sin bobina aún)' });
       (t.bobinas||[]).forEach(b=>L.push({ v:t.key+'|'+b.clave, t:'Bobina '+b.clave }));
-    } else L.push({ v:t.key+'|', t:'F'+t.f+' · '+rot+t.nombre });
+    } else {
+      L.push({ v:t.key+'|', t:'F'+t.f+' · '+rot+t.nombre });
+      if(t.tipo==='fase') (t.entregables||[]).forEach(x=>{ if(typeof x==='string' && x.trim()) L.push({ v:t.key+'|ent:'+x, t:'      ↳ '+x+' (entregable)' }); });
+    }
   });
   return L;
 }
 function pfDestOpts(p, sel){
   return `<option value="">Sin etapa por ahora</option>`+pfDestinos(p).map(d=>`<option value="${pfEsc(d.v)}" ${sel===d.v?'selected':''}>${pfEsc(d.t)}</option>`).join('');
 }
-function pfDestTxt(v, p){ if(!v) return 'Sin etapa'; const i = v.indexOf('|'); const k = v.slice(0,i), r = v.slice(i+1); const t = (p?(p.data.etapas||[]):PF_PLANTILLA).find(x=>x.key===k); return (t?t.nombre:k)+(r?' · '+r:''); }
+function pfDestTxt(v, p){ if(!v) return 'Sin etapa'; const i = v.indexOf('|'); const k = v.slice(0,i), r = v.slice(i+1); const t = (p?(p.data.etapas||[]):PF_PLANTILLA).find(x=>x.key===k); return (t?t.nombre:k)+(r?' · '+r.replace(/^ent:/,''):''); }
 // Sugerencia de etapa según el nombre de la actividad (solo una propuesta: tú la ajustas)
 function pfSugDestino(a, p){
   const t = pfNorm((a.actividad||'')+' '+(a.tipo||'')), fol = pfNorm(a.folio||'');
@@ -17937,7 +17997,11 @@ function pfSugDestino(a, p){
   if(/as.?built|asbuilt/.test(t) && has('F7')) return 'F7|';
   if(/cierre de obra|expediente de cierre|cierre con dependencia/.test(t) && has('F8')) return 'F8|';
   if(p && fol){ const f = pfEtF(p).folios.find(x=>pfNorm(x.clave)===fol); if(f) return KF+'|'+f.clave; }
-  if(/geotec|topograf|levantamiento fisico|redline/.test(t) && has('L10')) return 'L10|';
+  if(/geotec|topograf|levantamiento fisico|redline/.test(t) && has('L10')){
+    const eL = p ? (p.data.etapas||[]).find(x=>x.key==='L10') : null;
+    const en = eL ? (eL.entregables||[]).find(x=>typeof x==='string' && x.length>=4 && t.includes(pfNorm(x))) : null;
+    return en ? 'L10|ent:'+en : 'L10|';
+  }
   if(/censo/.test(t) && has('X1')) return 'X1|';
   if(/levantamiento|kmz 1/.test(t) && has('F1')) return 'F1|';
   if(/\bap\b|anteproyecto|kmz 2|\bdwg\b/.test(t) && has('F2')) return 'F2|';
@@ -18227,9 +18291,14 @@ function pfAvisoReg(e){
   return `<div style="margin-top:8px"><div style="font-size:12px">${correo}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><span class="pf-stype">Áreas avisadas</span>${todas.map(a=>`<span class="pf-chip ${hechas.includes(a)?'g':''}">${hechas.includes(a)?'✓':'○'} ${pfEsc(a)}</span>`).join('')}${otras.map(a=>`<span class="pf-chip g">✓ ${pfEsc(a)}</span>`).join('')}</div>${falta.length?`<div class="pf-note" style="margin-top:4px">Sin marcar: ${pfEsc(falta.join(', '))}</div>`:''}</div>`;
 }
 // ── Tercerización: parte de un entregable (o de todo el paso) que hizo un tercero; con nota y link ──
+function pfTerceroLinea(pid, e, t, i){
+  return `<div class="pf-line" style="align-items:flex-start;gap:8px;margin-bottom:8px"><span>🤝 <b>${pfEsc(t.proveedor)}</b> · ${t.entregable?pfEsc(t.entregable):'todo el paso'}${t.fecha?' · <span class="pf-note">'+pfFmt(t.fecha)+'</span>':''}${t.nota?'<div class="pf-note" style="margin-top:2px;color:var(--text)">'+pfEsc(t.nota)+'</div>':''}${t.link?`<div style="margin-top:2px"><a href="${pfEsc(t.link)}" target="_blank" rel="noopener" style="color:var(--accent);font-size:12px">🔗 ${pfEsc(t.linkNombre||'Ver link')}</a></div>`:''}${pfSrvHtml(t)}</span><span style="flex:1"></span><button class="pf-btn" onclick="pfTerceroForm('${pid}','${e.key}',${i})">Editar</button><button class="pf-btn" title="Quitar" onclick="pfTerceroDel('${pid}','${e.key}',${i})">✕</button></div>`;
+}
 function pfTercerosHtml(p, e){
-  const L = e.terceros||[], pid = p.id;
-  return `<div style="margin-top:10px"><div class="pf-stype" style="margin-bottom:6px">Tercerización</div>${L.map((t,i)=>`<div class="pf-line" style="align-items:flex-start;gap:8px;margin-bottom:8px"><span>🤝 <b>${pfEsc(t.proveedor)}</b> · ${t.entregable?pfEsc(t.entregable):'todo el paso'}${t.fecha?' · <span class="pf-note">'+pfFmt(t.fecha)+'</span>':''}${t.nota?'<div class="pf-note" style="margin-top:2px;color:var(--text)">'+pfEsc(t.nota)+'</div>':''}${t.link?`<div style="margin-top:2px"><a href="${pfEsc(t.link)}" target="_blank" rel="noopener" style="color:var(--accent);font-size:12px">🔗 ${pfEsc(t.linkNombre||'Ver link')}</a></div>`:''}${pfSrvHtml(t)}</span><span style="flex:1"></span><button class="pf-btn" onclick="pfTerceroForm('${pid}','${e.key}',${i})">Editar</button><button class="pf-btn" title="Quitar" onclick="pfTerceroDel('${pid}','${e.key}',${i})">✕</button></div>`).join('')}<button class="pf-btn" style="padding:2px 9px;${L.length?'margin-top:6px;':''}border-style:dashed" onclick="pfTerceroForm('${pid}','${e.key}')">＋ Registrar tercerización</button></div>`;
+  const L = (e.terceros||[]).map((t,i)=>[t,i]), pid = p.id, ents = (e.entregables||[]).map(String);
+  // Los de un entregable concreto se muestran en su tarjeta; aquí quedan los de "todo el paso" (o de un entregable que ya no existe)
+  const sueltos = L.filter(x=>!x[0].entregable || ents.indexOf(String(x[0].entregable))<0);
+  return `<div style="margin-top:10px"><div class="pf-stype" style="margin-bottom:6px">Tercerización${ents.length?' · todo el paso':''}</div>${sueltos.map(x=>pfTerceroLinea(pid, e, x[0], x[1])).join('')}<button class="pf-btn" style="padding:2px 9px;${sueltos.length?'margin-top:6px;':''}border-style:dashed" onclick="pfTerceroForm('${pid}','${e.key}')">＋ Registrar tercerización</button></div>`;
 }
 function pfSrvHtml(t){
   if(!t.servicioId) return '';
@@ -18239,8 +18308,9 @@ function pfSrvHtml(t){
   const lk = [['COT',s.linkCOT],['OS',s.linkOS],['Validación',s.linkValidacion],['Entregable',s.linkEntregable]].filter(x=>x[1]).map(x=>`<a href="${pfEsc(x[1])}" target="_blank" rel="noopener" style="color:var(--accent)">${x[0]}</a>`).join(' · ');
   return `<div style="margin-top:6px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);font-size:12px"><div>🔧 <b>Servicio especial</b> · ${pfEsc([s.tipo,s.contratista,s.estado].filter(Boolean).join(' · '))}${s.km?' · '+pfEsc(s.km)+' km/pruebas':''}</div><div style="margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pf-chip"><span style="width:7px;height:7px;border-radius:50%;background:${st.dot||'var(--dim)'};display:inline-block"></span> ${pfEsc(s.estatus||'')}</span>${s.fechaEntrega?`<span class="pf-note">Entrega: ${pfEsc(/^\d{4}-\d{2}-\d{2}/.test(s.fechaEntrega)?pfFmt(s.fechaEntrega):s.fechaEntrega)}</span>`:''}${lk?`<span>${lk}</span>`:''}<a href="#" style="color:var(--accent);margin-left:auto" onclick="event.preventDefault();goView('servicios')">Ver en Servicios ›</a></div></div>`;
 }
-function pfTerceroForm(pid, key, i){
+function pfTerceroForm(pid, key, i, iEnt){
   const p = pfProy(pid); if(!p) return; const e = pfEt(p, key); const t = i===undefined ? null : (e.terceros||[])[i];
+  const preEnt = (iEnt!==undefined && iEnt!==null) ? String((e.entregables||[])[iEnt]||'') : '';
   const srvs = pfSrvLista().slice().sort((x,y)=>(pfNorm(y.proyecto)===pfNorm(p.data.nombre)) - (pfNorm(x.proyecto)===pfNorm(p.data.nombre)));
   const srvOpts = [['','Sin servicio ligado'], ...srvs.map(s=>[s.id, (pfNorm(s.proyecto)===pfNorm(p.data.nombre)?'★ ':'')+pfSrvEtq(s)])];
   pfForm({ titulo:(t?'Editar':'Registrar')+' tercerización · '+e.nombre, sub:'Úsalo cuando parte del trabajo lo hizo un tercero. El entregable sigue siendo de tu equipo: aquí queda quién lo hizo, una nota y el link.', btn:t?'Guardar':'Registrar', ancho:520,
@@ -18250,7 +18320,7 @@ function pfTerceroForm(pid, key, i){
           const l = [['Entregable del servicio',s.linkEntregable],['Validación del servicio',s.linkValidacion],['OS del servicio',s.linkOS],['COT del servicio',s.linkCOT]].find(x=>x[1]);
           set('link', l?l[1]:''); set('linkNombre', l?l[0]:''); } },
       {k:'proveedor',l:'Quién lo hizo (si ligas un servicio, se toma su contratista)',req:v=>!v.servicio,v:t?t.proveedor:'',ph:'Ej. Topografía del Norte S.A.'},
-      {k:'entregable',l:'Qué se tercerizó',t:'select',o:[['','Todo el paso'], ...(e.entregables||[]).map(x=>[x,x])],v:t?t.entregable:''},
+      {k:'entregable',l:'Qué se tercerizó',t:'select',o:[['','Todo el paso'], ...(e.entregables||[]).map(x=>[x,x])],v:t?t.entregable:preEnt},
       {k:'fecha',l:'Fecha',t:'date',v:t?t.fecha:pfHoy()},
       {k:'nota',l:'Nota',t:'textarea',v:t?t.nota:'',ph:'Alcance, condiciones, qué falta por recibir…'},
       {k:'linkNombre',l:'Nombre del link (opcional)',v:t?t.linkNombre||'':'',ph:'Ej. Entregable del proveedor · carpeta'}, {k:'link',l:'Link (opcional)',v:t?t.link||'':'',ph:'https://…'} ],
@@ -18294,7 +18364,7 @@ function pfEtapaHtml(p, e, esCur){
   }
   else if(e.tipo==='fase'){
     body = `${e.insumo?pfInsumoHtml(p, e, e.insumo, true):''}
-      <div><div class="pf-stype" style="margin-bottom:6px">Entregables mínimos</div><div class="pf-ent">${e.entregables.map((t,i)=>pfEntHtml(pid, e, t, i)).join('')}</div></div>
+      <div><div class="pf-stype" style="margin-bottom:6px">Entregables mínimos${pfEntResumen(p, e)}</div><div class="pf-entg">${e.entregables.map((t,i)=>pfEntCard(p, e, i)).join('')}</div></div>
       ${pfTercerosHtml(p, e)}
       ${e.validadores.length?`<div class="pf-chain"><span class="pf-stype">Validación</span>${e.validadores.map((v,i)=>`<span class="pf-chip ${i<e.valIdx||e.estado==='completada'?'g':(i===e.valIdx&&e.estado==='en_validacion'?'v':'')}">${e.valPasos&&e.valPasos[i]?pfEsc(e.valPasos[i])+' · ':''}${pfEsc(pfVL(e, i))}</span>`).join('<span style="color:var(--dim)">→</span>')}${e.ciclos?`<span class="pf-chip a">${e.ciclos} ciclo${e.ciclos>1?'s':''} de observaciones</span>`:''}</div>`:''}
       ${(e.validaciones||[]).length?`<ul class="pf-hist">${e.validaciones.map(v=>`<li>${pfFmt(v.fecha)} · ${pfEsc(v.label||PF_VALIDADOR[v.val]||v.val)}: <b style="color:var(--${v.res==='aprobado'?'green':'amber'})">${v.res==='aprobado'?'Aprobado':'Con observaciones'}</b>${v.medio?' · '+pfEsc(v.medio):''}${v.nota?' · '+pfEsc(v.nota):''}</li>`).join('')}</ul>`:''}
