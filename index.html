@@ -16555,7 +16555,7 @@ let BIT_LISTO = false;         // ya se tomó la "foto" inicial de las actividad
 let BIT_SNAP = {};             // foto de cada actividad (para detectar qué cambió)
 let BIT_CSNAP = {};            // foto de las subtareas por actividad
 let BIT_SEL = null;            // actividad seleccionada en la vista
-let BIT_F = { q:'', resp:'', est:'activas' };
+let BIT_F = { q:'', resp:'', est:'activas', modo:'proyecto', persona:'', per:'todo', proy:'', qh:'', lim:120 };
 const BIT_ETIQUETAS = ['Indicación','Corrección','Aviso','Interno'];
 const BIT_ICONOS = { rechazo:'⛔', asignada:'📌', inicio:'▶️', avance:'📝', subtarea:'🧩', fechas:'📅', pausa:'⏸', reanudacion:'⏯', revision:'📤', terminado:'✅', correccion:'↩️', reapertura:'🔄', cancelacion:'🚫', reactivacion:'♻️', extra:'⏱', reasignada:'👤', datos:'✎', nota:'💬', eliminada:'🗑', estatus:'•', base:'🗂' };
 
@@ -16965,6 +16965,15 @@ function bitCss(){
   .bit-pv{display:inline-flex;align-items:center;gap:6px;font-size:11px;border:1px solid var(--border);border-radius:8px;padding:3px 8px;background:var(--surface2);color:var(--text)}
   .bit-pv img{width:26px;height:26px;object-fit:cover;border-radius:4px}.bit-pv b{cursor:pointer;color:var(--dim)}.bit-pv b:hover{color:var(--red)}
   .bit-del{cursor:pointer;color:var(--dim);font-size:11px;margin-left:6px}.bit-del:hover{color:var(--red)}
+  .bit-seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .bit-seg button{background:var(--surface2);border:0;color:var(--dim);padding:6px 12px;font-size:12px;font-family:var(--font);cursor:pointer}
+  .bit-seg button.on{background:rgba(74,143,212,.2);color:var(--accent);font-weight:600}
+  .bit-pf{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .bit-pf input,.bit-pf select{background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:5px 9px;color:var(--text);font-size:12px;font-family:var(--font)}
+  .bit-pf input{flex:1;min-width:140px}
+  .bit-dia b{color:var(--text);font-weight:600}
+  .bit-ref{font-size:10.5px;color:var(--accent);cursor:pointer;white-space:nowrap}.bit-ref:hover{text-decoration:underline}
+  .bit-pa{font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.6}
   @media(max-width:900px){.bit-wrap{grid-template-columns:1fr}.bit-lista,.bit-hilo{max-height:none}}
   `;
   document.head.appendChild(s);
@@ -17057,8 +17066,12 @@ function bitRenderVista(){
   bitCss();
   const top = document.getElementById('bitTopbar'), mount = document.getElementById('bitMount');
   if(!top || !mount) return;
-  top.innerHTML = `<div><h1>Bitácora</h1><div style="font-size:11.5px;color:var(--dim);margin-top:2px">Un hilo por folio (asignación): cada movimiento de sus actividades queda registrado en orden y puedes dejar indicaciones.</div></div>
-    <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitRecargar()">↻ Actualizar</button>`;
+  const porPers = BIT_F.modo==='persona';
+  top.innerHTML = `<div><h1>Bitácora</h1><div style="font-size:11.5px;color:var(--dim);margin-top:2px">${porPers?'Historial completo de cada proyectista: todo lo que se le asignó y lo que fue haciendo, en todos sus proyectos, día por día.':'Un hilo por folio (asignación): cada movimiento de sus actividades queda registrado en orden y puedes dejar indicaciones.'}</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="bit-seg"><button class="${porPers?'':'on'}" onclick="bitModo('proyecto')">📁 Por proyecto</button><button class="${porPers?'on':''}" onclick="bitModo('persona')">👤 Por proyectista</button></div>
+    <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitImprimir()">🖨 Imprimir</button>
+    <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitRecargar()">↻ Actualizar</button></div>`;
+  if(porPers){ bitRenderPersonas(mount); return; }
   // Conservar el foco del buscador mientras se repinta
   const qPrev = document.getElementById('bitQ'); const enfoque = qPrev && document.activeElement===qPrev;
   const hilos = bitHilos();
@@ -17101,6 +17114,213 @@ function bitRenderVista(){
   document.getElementById('bitResp').onchange = e=>{ BIT_F.resp = e.target.value; bitRenderVista(); };
   mount.querySelectorAll('.bit-row').forEach(r=>r.onclick=()=>{ BIT_SEL = r.dataset.id; bitRenderVista(); });
   if(enfoque){ q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
+}
+
+// ── Vista por proyectista: historial completo de una persona en todos sus proyectos ──
+function bitModo(m){ BIT_F.modo = m; BIT_F.lim = 120; bitRenderVista(); }
+function bitVerHiloDe(actId){ BIT_F.modo = 'proyecto'; BIT_F.est = 'todas'; BIT_F.q = ''; BIT_F.resp = ''; BIT_SEL = actId; bitRenderVista(); }
+// Reparte cada movimiento a la persona a la que pertenecía en ese momento (y, si hubo reasignación, también a quien la tenía antes)
+function bitPorPersona(){
+  const pm = {}; (PA_ITEMS||[]).forEach(a=>{ pm[a.id] = a; });
+  const porAct = {}; BIT_ITEMS.forEach(e=>{ (porAct[e.actividadId] = porAct[e.actividadId]||[]).push(e); });
+  const P = {}; const get = n=> P[n] || (P[n] = { nombre:n, items:[], acts:[], proys:new Set(), ultimo:'' });
+  const abiertas = ['En progreso','En revisión','En pausa','Sin iniciar'];
+  const dar = (n, rec0)=>{ if(!n) return; const rec = Object.assign({}, rec0, { persona:n }); const g = get(n); g.items.push(rec); if(rec.proyecto) g.proys.add(rec.proyecto); const t = rec.e.virtual ? '' : String(rec.e.ts||''); if(t>g.ultimo) g.ultimo = t; };
+  new Set([...Object.keys(pm), ...Object.keys(porAct)]).forEach(id=>{
+    const a = pm[id], l = (porAct[id]||[]).slice();
+    if(a && !l.some(e=>e.tipo==='asignada')) l.push({ id:'virt|'+id, actividadId:id, tipo:'base', titulo:'Registro inicial (antes de la bitácora)', autor:'Sistema', ts:a.createdAt||'1970-01-01T00:00:00Z', virtual:true,
+      detalle:[a.responsable&&('Asignada a '+bitNombreResp(a.responsable)), 'Inicio: '+bitFd(a.fechaAsig)+' · Entrega interna: '+bitFd(a.fechaTermino), 'Estatus al iniciar la bitácora: '+(a.estatus||'—')].filter(Boolean).join('\n') });
+    l.forEach(e=>{
+      const dueno = bitNombreResp(e.responsable || (a&&a.responsable) || '');
+      const rec = { e, act:a||null, actNombre: a ? (a.actividad||'') : '(actividad eliminada)', proyecto: e.proyecto || (a&&a.proyecto) || '', folio: e.folio || (a&&a.folio) || '' };
+      dar(dueno, rec);
+      if(e.tipo==='reasignada'){ const m = /^Reasignada: (.*) → (.*)$/.exec(e.titulo||''); const prev = m ? bitNombreResp(m[1]) : ''; if(prev && prev!=='—' && prev!==dueno) dar(prev, Object.assign({}, rec, { salida:true })); }
+    });
+  });
+  (PA_ITEMS||[]).forEach(a=>{ const n = bitNombreResp(a.responsable); if(!n) return; const g = get(n); g.acts.push(a); if(a.proyecto) g.proys.add(a.proyecto); });
+  Object.values(P).forEach(g=>{ g.abiertas = g.acts.filter(a=>abiertas.includes(a.estatus)); });
+  return P;
+}
+function bitRenderPersonas(mount){
+  const P = bitPorPersona(), norm = s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  const qPrev = document.getElementById('bitQ'); const enfoque = qPrev && document.activeElement===qPrev;
+  const q = norm(BIT_F.q);
+  const lista = Object.values(P).filter(g=>!q || norm(g.nombre).includes(q)).sort((x,y)=>String(y.ultimo).localeCompare(String(x.ultimo)) || x.nombre.localeCompare(y.nombre,'es'));
+  if(!BIT_F.persona || !P[BIT_F.persona]) BIT_F.persona = (lista[0]||{}).nombre || '';
+  const filas = lista.map(g=>`<div class="bit-row ${BIT_F.persona===g.nombre?'on':''}" data-p="${bitEsc(g.nombre)}"><div class="t1"><span style="font-size:12.5px;font-weight:600">👤 ${bitEsc(g.nombre)}</span></div>
+      <div class="t2"><span>${g.abiertas.length} activa${g.abiertas.length===1?'':'s'}</span><span>${g.proys.size} proyecto${g.proys.size===1?'':'s'}</span><span class="bit-chip n">${g.items.length} mov.</span><span style="margin-left:auto">${bitEsc(bitRel(g.ultimo))}</span></div></div>`).join('') || `<div class="bit-vacio">No hay proyectistas con esa búsqueda.</div>`;
+  mount.innerHTML = bitAvisoHtml()+`<div class="bit-wrap"><div class="bit-lista"><div class="bit-fil"><input id="bitQ" placeholder="Buscar proyectista…" value="${bitEsc(BIT_F.q)}"></div>${filas}</div><div class="bit-hilo" id="bitHilo"></div></div>`;
+  const q2 = document.getElementById('bitQ'); q2.oninput = ()=>{ BIT_F.q = q2.value; bitRenderVista(); };
+  mount.querySelectorAll('.bit-row').forEach(r=>r.onclick=()=>{ BIT_F.persona = r.dataset.p; BIT_F.proy = ''; BIT_F.qh = ''; BIT_F.lim = 120; bitRenderVista(); });
+  bitPintaPersona(document.getElementById('bitHilo'), P[BIT_F.persona]);
+  if(enfoque){ q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
+}
+function bitPintaPersona(host, g){
+  if(!host) return;
+  if(!g){ host.innerHTML = `<div class="bit-vacio">Elige un proyectista de la lista para ver su historial completo.</div>`; return; }
+  const proys = [...g.proys].sort((x,y)=>x.localeCompare(y,'es'));
+  if(BIT_F.proy && !g.proys.has(BIT_F.proy)) BIT_F.proy = '';
+  const act = g.abiertas.slice().sort((x,y)=>String(x.proyecto).localeCompare(String(y.proyecto),'es'));
+  const activasTxt = act.length ? act.slice(0,8).map(a=>`<div>• <b style="color:var(--text)">${bitEsc(a.proyecto||'Sin proyecto')}</b> · ${bitEsc(a.folio||'s/f')} — ${bitEsc(a.actividad||'')} <span class="bit-chip">${bitEsc(a.estatus)}</span></div>`).join('')+(act.length>8?`<div>… y ${act.length-8} más</div>`:'') : '<div>Sin actividades abiertas ahora.</div>';
+  host.innerHTML = `<div class="bit-hd"><h3>👤 ${bitEsc(g.nombre)}</h3>
+      <div class="meta"><span class="bit-chip n">${g.abiertas.length} actividad${g.abiertas.length===1?'':'es'} abierta${g.abiertas.length===1?'':'s'}</span><span class="bit-chip">${g.proys.size} proyecto${g.proys.size===1?'':'s'}</span><span class="bit-chip">${g.items.length} movimientos en total</span></div>
+      <div class="bit-pa">${activasTxt}</div>
+      <div class="bit-pf"><input id="bitQH" placeholder="Buscar en su historial (actividad, folio, texto)…" value="${bitEsc(BIT_F.qh)}">
+        <select id="bitPPer">${[['todo','Todo el historial'],['hoy','Hoy'],['7','Últimos 7 días'],['30','Últimos 30 días']].map(x=>`<option value="${x[0]}" ${BIT_F.per===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select>
+        <select id="bitPProy"><option value="">Todos los proyectos</option>${proys.map(x=>`<option ${BIT_F.proy===x?'selected':''}>${bitEsc(x)}</option>`).join('')}</select></div></div>
+    <div class="bit-msgs" id="bitPTl"></div>`;
+  const pinta = ()=>bitPintaLineaPersona(g);
+  const qh = host.querySelector('#bitQH'); qh.oninput = ()=>{ BIT_F.qh = qh.value; BIT_F.lim = 120; pinta(); };
+  host.querySelector('#bitPPer').onchange = ev=>{ BIT_F.per = ev.target.value; BIT_F.lim = 120; pinta(); };
+  host.querySelector('#bitPProy').onchange = ev=>{ BIT_F.proy = ev.target.value; BIT_F.lim = 120; pinta(); };
+  pinta();
+}
+function bitPintaLineaPersona(g){
+  const cont = document.getElementById('bitPTl'); if(!cont) return;
+  const norm = s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''), q = norm(BIT_F.qh);
+  const hoy0 = new Date(); hoy0.setHours(0,0,0,0);
+  const desde = BIT_F.per==='hoy' ? hoy0.getTime() : BIT_F.per==='7' ? hoy0.getTime()-6*86400000 : BIT_F.per==='30' ? hoy0.getTime()-29*86400000 : 0;
+  const dk = ts=>{ const d = new Date(ts); return isNaN(d) ? '' : d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  let l = g.items.filter(r=>{
+    const t = new Date(r.e.ts).getTime();
+    if(desde && (isNaN(t) || t<desde)) return false;
+    if(BIT_F.proy && r.proyecto!==BIT_F.proy) return false;
+    if(q && !norm([r.e.titulo,r.e.detalle,r.actNombre,r.proyecto,r.folio].join(' ')).includes(q)) return false;
+    return true;
+  });
+  l = l.map((r,i)=>({r,i})).sort((x,y)=>String(y.r.e.ts).localeCompare(String(x.r.e.ts)) || y.i-x.i).map(x=>x.r);
+  if(!l.length){ cont.innerHTML = `<div class="bit-vacio">No hay movimientos con esos filtros.</div>`; return; }
+  const total = l.length, vis = l.slice(0, BIT_F.lim);
+  // movimientos y proyectos por día (sobre todo lo filtrado, no solo lo visible)
+  const resumen = {}; l.forEach(r=>{ const k = r.e.virtual ? 'antes' : dk(r.e.ts); const x = resumen[k] || (resumen[k] = { n:0, p:new Set() }); x.n++; if(r.proyecto) x.p.add(r.proyecto); });
+  let html = '', prev = null;
+  vis.forEach(r=>{
+    const e = r.e, k = e.virtual ? 'antes' : dk(e.ts), d = new Date(e.ts);
+    if(k!==prev){
+      const x = resumen[k], nombre = k==='antes' ? 'Antes de la bitácora' : d.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase());
+      html += `<div class="bit-dia"><span><b>${bitEsc(nombre)}</b> · ${x.n} mov. · ${x.p.size} proyecto${x.p.size===1?'':'s'}</span></div>`; prev = k;
+    }
+    const hora = (!e.virtual && !isNaN(d)) ? d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}) : '';
+    const esNota = e.tipo==='nota';
+    const adj = (e.adjuntos&&e.adjuntos.length) ? `<div class="bit-adj">${e.adjuntos.map(x=>/^image\//.test(x.tipo||'')?`<img class="bit-img" src="${bitEsc(x.url)}" alt="${bitEsc(x.nombre)}" title="${bitEsc(x.nombre)}" onclick="bitVerImagen(this.src)">`:`<a class="bit-file" href="${bitEsc(x.url)}" target="_blank" rel="noopener">📎 ${bitEsc(x.nombre)} <span>${bitTam(x.tam||0)}</span></a>`).join('')}</div>` : '';
+    html += `<div class="bit-msg"><div class="bit-ic">${BIT_ICONOS[e.tipo]||'•'}</div>
+      <div class="bit-body ${esNota?'nota':''} ${e.virtual?'virt':''}">
+        <div class="bit-ti"><b>${bitEsc(e.titulo)}</b>${r.salida?'<span class="bit-chip">ya no es suya</span>':''}${e.etiqueta&&esNota?`<span class="bit-etq ${bitEsc(e.etiqueta)}">${bitEsc(e.etiqueta)}</span>`:''}<span class="who">${bitEsc(e.autor||'')}${hora?' · '+hora:''}</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:3px;font-size:11px;color:var(--dim)"><span class="bit-chip n">${bitEsc(r.proyecto||'Sin proyecto')}</span><span style="font-family:monospace;color:var(--accent)">${bitEsc(r.folio||'s/f')}</span><span>${bitEsc(r.actNombre)}</span><span class="bit-ref" onclick="bitVerHiloDe('${bitEsc(e.actividadId)}')" title="Abrir el hilo completo de este folio">↗ ver hilo</span></div>
+        ${e.detalle?`<div class="bit-det">${bitEsc(e.detalle)}</div>`:''}${adj}
+      </div></div>`;
+  });
+  if(total>vis.length) html += `<div style="text-align:center;margin:10px 0"><button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="BIT_F.lim+=200;bitPintaLineaPersona(bitPorPersona()[BIT_F.persona])">Mostrar más (${total-vis.length} restantes)</button></div>`;
+  cont.innerHTML = html;
+}
+
+// ── Imprimir la bitácora: filtros de periodo y de personal ──
+function bitRangoMs(per, desde, hasta){
+  const h0 = new Date(); h0.setHours(0,0,0,0); const d = 86400000, base = h0.getTime();
+  const dia = x=>{ const t = new Date(String(x)+'T00:00:00').getTime(); return isNaN(t) ? null : t; };
+  if(per==='hoy') return [base, base+d-1];
+  if(per==='semana'){ const dow = (h0.getDay()+6)%7; return [base-dow*d, base+d-1]; }
+  if(per==='7') return [base-6*d, base+d-1];
+  if(per==='30') return [base-29*d, base+d-1];
+  if(per==='mes') return [new Date(h0.getFullYear(), h0.getMonth(), 1).getTime(), base+d-1];
+  if(per==='rango'){ const a = desde ? dia(desde) : 0, b = hasta ? dia(hasta) : null; return [a||0, b!==null ? b+d-1 : Infinity]; }
+  return [0, Infinity];
+}
+function bitImprimir(){
+  if(!bitPuedeVer()) return;
+  try{ if(typeof pfCss==='function') pfCss(); }catch(_){}
+  const P = bitPorPersona(), nombres = Object.keys(P).sort((a,b)=>a.localeCompare(b,'es'));
+  const proys = [...new Set(Object.values(P).reduce((l,g)=>l.concat([...g.proys]),[]))].sort((a,b)=>a.localeCompare(b,'es'));
+  const porPers = BIT_F.modo==='persona';
+  pfForm({ titulo:'Imprimir bitácora', sub:'Elige el periodo y a quién incluir. Se abre una vista lista para imprimir o guardar como PDF.', ancho:540, btn:'Generar',
+    campos:[
+      {k:'pers',l:'Personal (sin marcar = todos)',t:'checks',o:nombres},
+      {k:'per',l:'Periodo',t:'select',v:porPers?BIT_F.per:'7',o:[['hoy','Hoy'],['semana','Esta semana'],['7','Últimos 7 días'],['30','Últimos 30 días'],['mes','Este mes'],['rango','Rango de fechas (usa Desde / Hasta)'],['todo','Todo el historial']]},
+      {k:'desde',l:'Desde (solo con «Rango de fechas»)',t:'date'}, {k:'hasta',l:'Hasta (opcional)',t:'date'},
+      {k:'proy',l:'Proyecto',t:'select',v:porPers?BIT_F.proy:'',o:[['','Todos los proyectos'], ...proys.map(x=>[x,x])]},
+      {k:'agr',l:'Organizar por',t:'select',v:'persona',o:[['persona','Proyectista → día'],['proyecto','Proyecto → día']]},
+      {k:'notas',l:'Notas e indicaciones',t:'select',v:'si',o:[['si','Incluirlas'],['no','Omitirlas']]}
+    ],
+    valida:v=>(v.per==='rango' && !v.desde && !v.hasta) ? 'Elige al menos una fecha (Desde o Hasta) para el rango.' : '',
+    ok:v=>{ (v.pers && v.pers.length) || (v.pers = []); if(!v.pers.length && !porPers && BIT_F.resp){} bitImprimirDoc(v); } });
+  // En la vista por proyectista, la persona seleccionada llega marcada
+  setTimeout(()=>{ const m = document.querySelector('#pfModalBg .pf-modal'); if(m && parseFloat(getComputedStyle(m).paddingLeft)<8) m.style.padding = '20px'; }, 0);
+  setTimeout(()=>{ if(porPers && BIT_F.persona){ const c = document.getElementById('pfF_pers'); if(c){ const i = [...c.querySelectorAll('input')].find(x=>x.value===BIT_F.persona); if(i) i.checked = true; } } }, 40);
+}
+function bitDocImprimible(v){
+  const P = bitPorPersona(), [t0, t1] = bitRangoMs(v.per, v.desde, v.hasta);
+  const elegidos = (v.pers||[]).length ? v.pers : Object.keys(P);
+  const dk = ts=>{ const d = new Date(ts); return isNaN(d) ? '' : d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  const recs = [];
+  elegidos.forEach(n=>{ const g = P[n]; if(!g) return; g.items.forEach(r=>{
+    if(v.agr==='proyecto' && r.salida) return;                       // al agrupar por proyecto no se repite el movimiento
+    if(r.e.virtual && v.per!=='todo') return;
+    const t = new Date(r.e.ts).getTime(); if(!r.e.virtual && (isNaN(t) || t<t0 || t>t1)) return;
+    if(v.proy && r.proyecto!==v.proy) return;
+    if(v.notas==='no' && r.e.tipo==='nota') return;
+    recs.push(r); }); });
+  const tx = x=>bitEsc(x);
+  const porClave = fnClave=>{ const m = new Map(); recs.forEach(r=>{ const k = fnClave(r); if(!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; };
+  const asc = (a,b)=>String(a.e.ts).localeCompare(String(b.e.ts));
+  const fmtDia = k=>{ if(k==='antes') return 'Antes de la bitácora'; const d = new Date(k+'T00:00:00'); const t = d.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); return t.charAt(0).toUpperCase()+t.slice(1); };
+  const entrada = (r, quien)=>{
+    const e = r.e, d = new Date(e.ts), hora = (!e.virtual && !isNaN(d)) ? d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}) : '';
+    const adj = (e.adjuntos||[]).map(x=>'📎 '+tx(x.nombre)).join(' · ');
+    return `<div class="en"><div class="en-h"><span class="ic">${BIT_ICONOS[e.tipo]||'•'}</span><b>${tx(e.titulo)}</b>${r.salida?' <i>(ya no es suya)</i>':''}${e.etiqueta&&e.tipo==='nota'?` <span class="etq">${tx(e.etiqueta)}</span>`:''}<span class="who">${tx(e.autor||'')}${hora?' · '+hora:''}</span></div>
+      <div class="en-m">${quien?'<span class="pr">'+tx(r.persona)+'</span> · ':'<span class="pr">'+tx(r.proyecto||'Sin proyecto')+'</span> · '}<span class="fo">${tx(r.folio||'s/f')}</span>${quien?' · '+tx(r.proyecto||'Sin proyecto'):''} · ${tx(r.actNombre)}</div>
+      ${e.detalle?`<div class="en-d">${tx(e.detalle)}</div>`:''}${adj?`<div class="en-a">${adj}</div>`:''}</div>`;
+  };
+  const dias = lista=>{
+    const m = new Map(); lista.slice().sort(asc).forEach(r=>{ const k = r.e.virtual ? 'antes' : dk(r.e.ts); if(!m.has(k)) m.set(k, []); m.get(k).push(r); });
+    return [...m.entries()].map(([k, l])=>({k, l}));
+  };
+  let cuerpo = '';
+  if(v.agr==='proyecto'){
+    const m = porClave(r=>r.proyecto||'Sin proyecto');
+    [...m.keys()].sort((a,b)=>a.localeCompare(b,'es')).forEach(p=>{
+      const l = m.get(p), pers = [...new Set(l.map(r=>r.persona))].sort((a,b)=>a.localeCompare(b,'es'));
+      cuerpo += `<section><h2>${tx(p)}</h2><div class="sub">${l.length} movimientos · ${tx(pers.join(', '))}</div>`+dias(l).map(x=>`<div class="dia">${tx(fmtDia(x.k))} <span>· ${x.l.length} mov.</span></div>`+x.l.map(r=>entrada(r, true)).join('')).join('')+`</section>`;
+    });
+  } else {
+    const m = porClave(r=>r.persona);
+    [...m.keys()].sort((a,b)=>a.localeCompare(b,'es')).forEach(n=>{
+      const l = m.get(n), ps = new Set(l.map(r=>r.proyecto).filter(Boolean)), g = P[n];
+      cuerpo += `<section><h2>👤 ${tx(n)}</h2><div class="sub">${l.length} movimientos · ${ps.size} proyecto${ps.size===1?'':'s'} · ${g.abiertas.length} actividad${g.abiertas.length===1?'':'es'} abierta${g.abiertas.length===1?'':'s'} hoy</div>`+dias(l).map(x=>{ const pr = new Set(x.l.map(r=>r.proyecto).filter(Boolean)); return `<div class="dia">${tx(fmtDia(x.k))} <span>· ${x.l.length} mov. · ${pr.size} proyecto${pr.size===1?'':'s'}</span></div>`+x.l.map(r=>entrada(r, false)).join(''); }).join('')+`</section>`;
+    });
+  }
+  // texto del periodo
+  const f = x=>new Date(x).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}).replace('.','');
+  const per = ({hoy:'Hoy', semana:'Esta semana', '7':'Últimos 7 días', '30':'Últimos 30 días', mes:'Este mes', todo:'Todo el historial'})[v.per] || '';
+  const rangoTxt = v.per==='rango' ? (v.desde&&v.hasta ? f(v.desde+'T00:00:00')+' al '+f(v.hasta+'T00:00:00') : v.desde ? 'Desde '+f(v.desde+'T00:00:00') : 'Hasta '+f(v.hasta+'T00:00:00')) : (per + (v.per!=='todo' ? ' ('+f(t0)+' al '+f(Math.min(t1, Date.now()))+')' : ''));
+  const personal = (v.pers||[]).length ? v.pers.join(', ') : 'Todo el personal';
+  const quien = (typeof _miNombre!=='undefined' && _miNombre) ? _miNombre : '';
+  // resumen por persona
+  const resumen = (()=>{ const m = porClave(r=>r.persona); const filas = [...m.keys()].sort((a,b)=>a.localeCompare(b,'es')).map(n=>{ const l = m.get(n); return `<tr><td>${tx(n)}</td><td>${l.length}</td><td>${new Set(l.map(r=>r.proyecto).filter(Boolean)).size}</td><td>${new Set(l.map(r=>r.actividadId||r.e.actividadId)).size}</td></tr>`; }).join('');
+    return filas ? `<table class="res"><thead><tr><th>Proyectista</th><th>Movimientos</th><th>Proyectos</th><th>Actividades</th></tr></thead><tbody>${filas}</tbody></table>` : ''; })();
+  const css = `body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;margin:24px;font-size:11.5px}h1{font-size:20px;margin:0 0 2px}.sub0{color:#6b7280;font-size:11px;margin-bottom:12px}
+    .filtros{border:1px solid #d1d5db;border-radius:6px;padding:8px 12px;margin-bottom:14px;font-size:11px;line-height:1.6;background:#f9fafb}
+    .res{border-collapse:collapse;width:100%;margin-bottom:10px}.res th,.res td{border:1px solid #d1d5db;padding:4px 8px;text-align:left;font-size:11px}.res th{background:#eef2f7}
+    section{page-break-before:always;margin-top:4px}section:first-of-type{page-break-before:auto}
+    h2{font-size:15px;border-bottom:2px solid #1d4ed8;padding-bottom:3px;margin:14px 0 2px;color:#1d4ed8}.sub{color:#6b7280;font-size:10.5px;margin-bottom:6px}
+    .dia{background:#eef2f7;font-weight:700;font-size:11px;padding:4px 8px;margin:10px 0 4px;border-radius:4px;page-break-after:avoid}.dia span{font-weight:400;color:#6b7280}
+    .en{border-left:3px solid #cbd5e1;padding:3px 0 3px 9px;margin:0 0 6px;page-break-inside:avoid}.en-h{display:flex;gap:6px;align-items:baseline}.en-h .who{margin-left:auto;color:#6b7280;font-size:10px;white-space:nowrap}
+    .en-h i{color:#b45309;font-size:10px}.etq{border:1px solid #9ca3af;border-radius:8px;padding:0 6px;font-size:9.5px}
+    .en-m{color:#4b5563;font-size:10.5px;margin-top:1px}.pr{font-weight:700;color:#1d4ed8}.fo{font-family:monospace}
+    .en-d{margin-top:2px;white-space:pre-wrap;color:#111827}.en-a{margin-top:2px;color:#6b7280;font-size:10px}
+    .pbt{margin-top:18px}.pbt button{padding:8px 16px;font-size:13px;cursor:pointer}@media print{.pbt{display:none}body{margin:12px}}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Bitácora C3NTRO</title><style>${css}</style></head><body>
+    <h1>Bitácora · C3NTRO Ingeniería</h1><div class="sub0">Generada el ${new Date().toLocaleDateString('es-MX',{day:'numeric',month:'long',year:'numeric'})}${quien?' por '+tx(quien):''}</div>
+    <div class="filtros"><b>Periodo:</b> ${tx(rangoTxt)}<br><b>Personal:</b> ${tx(personal)}<br><b>Proyecto:</b> ${tx(v.proy||'Todos')} · <b>Organizado por:</b> ${v.agr==='proyecto'?'proyecto':'proyectista'}${v.notas==='no'?' · sin notas':''}<br><b>Total:</b> ${recs.length} movimientos</div>
+    ${recs.length ? resumen+cuerpo : '<p style="color:#6b7280">No hay movimientos registrados con esos filtros.</p>'}
+    <div class="pbt"><button onclick="window.print()">Exportar PDF / Imprimir</button></div>
+    <scr`+`ipt>window.onload=()=>setTimeout(()=>window.print(),400);</scr`+`ipt></body></html>`;
+}
+function bitImprimirDoc(v){
+  const html = bitDocImprimible(v);
+  const url = URL.createObjectURL(new Blob([html], { type:'text/html;charset=utf-8' }));
+  const win = window.open(url, '_blank');
+  if(!win) alert('Permite ventanas emergentes para generar el PDF.');
+  setTimeout(()=>URL.revokeObjectURL(url), 60000);
 }
 async function bitRecargar(){ await bitCargar(); if(curView==='bitacora') bitRenderVista(); bitRefrescarModal(); }
 function bitAbrirVista(actId){ if(actId) BIT_SEL = actId; goView('bitacora'); }
