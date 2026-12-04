@@ -4728,6 +4728,9 @@ function visitaReporteGuardar(id){
   if(!texto){ alert('Escribe qué se hizo en la visita o reunión.'); return; }
   v.reporte = {texto, acuerdos, por:(typeof _miNombre!=='undefined' && _miNombre) || 'Administrador', ts:new Date().toISOString()};
   visitasSaveLocal(); saveVisitaSupabase(v, 'add');
+  try{ bitLog({ id:'visita|'+v.id, folio:'', proyecto:v.proyecto||'', responsable:v.persona||'' }, 'visita',
+    'Reporte de visita / reunión'+(v.lugar?' · '+v.lugar:'')+' ('+v.fecha.slice(8,10)+'/'+v.fecha.slice(5,7)+')',
+    texto+(acuerdos?'\n\nAcuerdos / pendientes:\n'+acuerdos:''), { id:'vis|'+v.id+'|'+Date.now() }); }catch(e){ console.warn('bit visita', e); }
   const bg = document.getElementById('visRepBg'); if(bg) bg.remove();
   if(typeof _userRole!=='undefined' && _userRole==='proyectista' && typeof notifAdd==='function'){
     try{ notifAdd('🏢', ((_miNombre||'').split(' ')[0])+' reportó su visita / reunión', (v.proyecto||'')+': '+texto.slice(0,60), 'avance', false); }catch(e){}
@@ -6148,6 +6151,7 @@ function cronoSaveItem(actividadId){
   const item = CRONO_ITEMS.find(x=>x.actividadId===actividadId);
   if(item) cronoSave([item]);
   else cronoSave();
+  try{ corteRegistrar(actividadId); }catch(e){ console.warn('corte', e); }
 }
 
 // ── Calcular días (fraccionarios, SIN redondear) según tipo de rendimiento ──
@@ -9274,6 +9278,7 @@ function cronoGuardarReporte(){
   });
 
   cronoSave();
+  try{ corteRegistrar(item.actividadId); }catch(e){ console.warn('corte', e); }
 
   // Notificar a Raquel/admin — variante distinta si vino por debajo del rendimiento
   if(_userRole==='proyectista' && _miNombre && typeof notifAdd==='function'){
@@ -16557,7 +16562,7 @@ let BIT_CSNAP = {};            // foto de las subtareas por actividad
 let BIT_SEL = null;            // actividad seleccionada en la vista
 let BIT_F = { q:'', resp:'', est:'activas', modo:'proyecto', persona:'', per:'todo', proy:'', qh:'', lim:120 };
 const BIT_ETIQUETAS = ['Indicación','Corrección','Aviso','Interno'];
-const BIT_ICONOS = { rechazo:'⛔', asignada:'📌', inicio:'▶️', avance:'📝', subtarea:'🧩', fechas:'📅', pausa:'⏸', reanudacion:'⏯', revision:'📤', terminado:'✅', correccion:'↩️', reapertura:'🔄', cancelacion:'🚫', reactivacion:'♻️', extra:'⏱', reasignada:'👤', datos:'✎', nota:'💬', eliminada:'🗑', estatus:'•', base:'🗂' };
+const BIT_ICONOS = { rechazo:'⛔', asignada:'📌', inicio:'▶️', avance:'📝', subtarea:'🧩', fechas:'📅', pausa:'⏸', reanudacion:'⏯', revision:'📤', terminado:'✅', correccion:'↩️', reapertura:'🔄', cancelacion:'🚫', reactivacion:'♻️', extra:'⏱', visita:'🏢', reasignada:'👤', datos:'✎', nota:'💬', eliminada:'🗑', estatus:'•', base:'🗂' };
 
 function bitPuedeVer(){ return (typeof _userRole!=='undefined') && (_userRole==='admin' || _userRole==='jefe'); }
 function bitEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -16868,6 +16873,7 @@ function bitResolver(ref){
   return ref;       // ya es una clave de hilo
 }
 // Quien ya no está en el equipo se muestra como "Vacante" (igual que en el resto del dashboard); su historial se conserva
+function bitNombreHuerfana(id){ return String(id||'').indexOf('visita|')===0 ? '🏢 Visita / reunión' : '(actividad eliminada)'; }
 function bitNombreResp(r){
   const n = x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
   const baja = [].concat(typeof PA_INACTIVE!=='undefined'?PA_INACTIVE:[], typeof EXCLUDED_PROYECTISTAS!=='undefined'?EXCLUDED_PROYECTISTAS:[]).map(n);
@@ -16886,7 +16892,7 @@ function bitHilos(){
   });
   BIT_ITEMS.forEach(e=>{
     const h = get(bitClaveEntrada(e, paMapa), e);
-    if(!h.ids.includes(e.actividadId)){ h.ids.push(e.actividadId); h.acts.push({ id:e.actividadId, nombre:'(actividad eliminada)', estatus:'Eliminada', responsable:bitNombreResp(e.responsable), viva:false }); addResp(h, e.responsable); }
+    if(!h.ids.includes(e.actividadId)){ h.ids.push(e.actividadId); h.acts.push({ id:e.actividadId, nombre:bitNombreHuerfana(e.actividadId), estatus:String(e.actividadId).indexOf('visita|')===0?'Visita':'Eliminada', responsable:bitNombreResp(e.responsable), viva:false }); addResp(h, e.responsable); }
     h.n++; if(String(e.ts)>String(h.ultimo)) h.ultimo = e.ts;
   });
   const orden = ['En progreso','En revisión','En pausa','Sin iniciar'];
@@ -17069,6 +17075,7 @@ function bitRenderVista(){
   const porPers = BIT_F.modo==='persona';
   top.innerHTML = `<div><h1>Bitácora</h1><div style="font-size:11.5px;color:var(--dim);margin-top:2px">${porPers?'Historial completo de cada proyectista: todo lo que se le asignó y lo que fue haciendo, en todos sus proyectos, día por día.':'Un hilo por folio (asignación): cada movimiento de sus actividades queda registrado en orden y puedes dejar indicaciones.'}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="bit-seg"><button class="${porPers?'':'on'}" onclick="bitModo('proyecto')">📁 Por proyecto</button><button class="${porPers?'on':''}" onclick="bitModo('persona')">👤 Por proyectista</button></div>
+    ${(typeof _userRole!=='undefined' && _userRole==='admin')?'<button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="corteCfgModal()" title="Reporte diario de avance de las 10 pm: copiar a otra persona (ej. en vacaciones)">✉ Copia del reporte</button>':''}
     <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitImprimir()">🖨 Imprimir</button>
     <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitRecargar()">↻ Actualizar</button></div>`;
   if(porPers){ bitRenderPersonas(mount); return; }
@@ -17132,7 +17139,7 @@ function bitPorPersona(){
       detalle:[a.responsable&&('Asignada a '+bitNombreResp(a.responsable)), 'Inicio: '+bitFd(a.fechaAsig)+' · Entrega interna: '+bitFd(a.fechaTermino), 'Estatus al iniciar la bitácora: '+(a.estatus||'—')].filter(Boolean).join('\n') });
     l.forEach(e=>{
       const dueno = bitNombreResp(e.responsable || (a&&a.responsable) || '');
-      const rec = { e, act:a||null, actNombre: a ? (a.actividad||'') : '(actividad eliminada)', proyecto: e.proyecto || (a&&a.proyecto) || '', folio: e.folio || (a&&a.folio) || '' };
+      const rec = { e, act:a||null, actNombre: a ? (a.actividad||'') : bitNombreHuerfana(id), proyecto: e.proyecto || (a&&a.proyecto) || '', folio: e.folio || (a&&a.folio) || '' };
       dar(dueno, rec);
       if(e.tipo==='reasignada'){ const m = /^Reasignada: (.*) → (.*)$/.exec(e.titulo||''); const prev = m ? bitNombreResp(m[1]) : ''; if(prev && prev!=='—' && prev!==dueno) dar(prev, Object.assign({}, rec, { salida:true })); }
     });
@@ -17321,6 +17328,117 @@ function bitImprimirDoc(v){
   const win = window.open(url, '_blank');
   if(!win) alert('Permite ventanas emergentes para generar el PDF.');
   setTimeout(()=>URL.revokeObjectURL(url), 60000);
+}
+
+// ═══════════════ REPORTE DIARIO DE AVANCE (corte de las 10 pm) ═══════════════
+// Cada vez que alguien reporta, se guarda en Supabase (tabla reporte_corte) el estado de su actividad: lo reportado hoy,
+// el ritmo esperado, el pronóstico vs la fecha comprometida y el semáforo. El script de Google arma el PDF con eso a las 10 pm.
+function corteDifDias(meta, pron){
+  if(!meta || !pron || meta===pron) return 0;
+  const sg = pron>meta ? 1 : -1;
+  const a = new Date((sg>0?meta:pron)+'T00:00:00'), b = new Date((sg>0?pron:meta)+'T00:00:00'); let n = 0;
+  while(a<b){ a.setDate(a.getDate()+1); if(!isWeekend(a) && !FESTIVOS.includes(repDateKey(a))) n++; }
+  return sg*n;
+}
+// n = sin datos · ad = adelantada (2+ días hábiles antes) · t = en tiempo · r = en riesgo (hasta 2 días después) · a = atrasada
+function corteEstado(dif, hayDatos){ if(!hayDatos) return 'n'; if(dif<=-2) return 'ad'; if(dif<=0) return 't'; if(dif<=2) return 'r'; return 'a'; }
+function corteSnapshot(actId){
+  const a = (PA_ITEMS||[]).find(x=>x.id===actId), item = (CRONO_ITEMS||[]).find(x=>x.actividadId===actId); if(!a || !item) return null;
+  const hoy = repDateKey(new Date()), reps = (item.reportes||[]).filter(r=>r.fecha===hoy); if(!reps.length) return null;
+  let pron = ''; try{ const pi = cronoPronosticoInfo(a, item); pron = (pi && pi.fecha) || ''; }catch(e){}
+  const meta = a.fechaTermino || '', hay = !!(pron && meta), dif = hay ? corteDifDias(meta, pron) : 0;
+  const subs = [];
+  (item.subtareas||[]).forEach(st=>{
+    const r = reps.filter(x=>x.subtareaId===st.id); if(!r.length) return;
+    const esp = (typeof cronoRendimientoDiarioEsperado==='function') ? cronoRendimientoDiarioEsperado(st) : null;
+    subs.push({ nombre:st.nombre||'', unidad:st.unidad||'', hoy:r.reduce((t,x)=>t+(parseFloat(x.cantidad)||0),0), esperado:esp, acum:parseFloat(st.avanceAcum)||0, total:parseFloat(st.cantidad)||0,
+      bajo:r.some(x=>x.bajoRendimiento), nota:r.map(x=>x.nota).filter(Boolean).join(' / ') });
+  });
+  const gen = reps.filter(x=>x.modo==='general').map(x=>({ avance:x.avance, texto:x.descripcion||'', estatus:x.estatus||'' }));
+  return { id:hoy+'|'+actId, fecha:hoy, persona:a.responsable||reps[0].quien||'', data:{ actividadId:actId, proyecto:a.proyecto||'', folio:a.folio||'', actividad:a.actividad||'', responsable:a.responsable||'',
+    quien:[...new Set(reps.map(x=>x.quien).filter(Boolean))], entrega:meta, pronostico:pron, dif, estado:corteEstado(dif, hay), estatus:a.estatus||'', avancePct:cronoAvance(item.subtareas||[]), subs, general:gen } };
+}
+async function corteRegistrar(actId){
+  const snap = corteSnapshot(actId); if(!snap) return;
+  if(typeof _supa==='undefined' || !_supa || window._corteTablaFalta) return;
+  try{
+    const { error } = await _supa.from('reporte_corte').upsert({ id:snap.id, fecha:snap.fecha, persona:snap.persona, data:snap.data, updated_at:new Date().toISOString() }, { onConflict:'id' });
+    if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.message||'')+' '+(error.code||''))) window._corteTablaFalta = true; console.warn('reporte_corte:', error.message); }
+  }catch(e){ console.warn('reporte_corte', e); }
+}
+
+// ── Copia del reporte a otra persona (por ejemplo cuando estás de vacaciones) ──
+const CORTE_CFG_KEY = 'c3ntro_cfg_reporte_diario';
+const CORTE_CONTACTOS = [['Sergio Canales (jefe)','sergio.canales@c3ntro.com'],['Sergio Daniel Hernández','sergio.hernandez@c3ntro.com'],['Isabel Adriana Roa','isabel.roa@c3ntro.com'],['Llense Omar Torres','omar.torres@c3ntro.com'],['Edgar Daniel Reyes','edgar.reyes@c3ntro.com'],['Jonathan Isidro Hernández','jonathan.hernandez@c3ntro.com'],['Mauricio Garduño','mauricio.garduno@c3ntro.com']];
+function corteCfgVacia(){ return { activa:false, desde:'', hasta:'', copias:[], historial:[] }; }
+function corteCfgVigente(c){
+  const hoy = repDateKey(new Date()); if(!c || !c.activa || !(c.copias||[]).length) return false;
+  return (!c.desde || hoy>=c.desde) && (!c.hasta || hoy<=c.hasta);
+}
+async function corteCfgCargar(){
+  let c = null; try{ c = JSON.parse(localStorage.getItem(CORTE_CFG_KEY)||'null'); }catch(e){}
+  if(typeof _supa!=='undefined' && _supa && !window._corteCfgFalta){
+    try{
+      const { data, error } = await _supa.from('config_correo').select('data').eq('id','reporte_diario').maybeSingle();
+      if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.message||'')+' '+(error.code||''))) window._corteCfgFalta = true; }
+      else if(data && data.data) c = data.data;
+    }catch(e){ console.warn('config_correo', e); }
+  }
+  return Object.assign(corteCfgVacia(), c||{});
+}
+async function corteCfgModal(){
+  if(typeof _userRole==='undefined' || _userRole!=='admin') return;
+  const c = await corteCfgCargar(), esc = bitEsc;
+  document.getElementById('corteCfgBg')?.remove();
+  const inp = 'background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 9px;color:var(--text);font-family:var(--font);font-size:12px;box-sizing:border-box';
+  const lbl = 'font-size:11px;color:var(--dim);display:block;margin:12px 0 4px';
+  const conocidos = CORTE_CONTACTOS.map(x=>x[1]), extra = (c.copias||[]).filter(x=>!conocidos.includes(x));
+  const bg = document.createElement('div'); bg.id = 'corteCfgBg'; bg.className = 'pa-modal-bg open'; bg.style.zIndex = '100005';
+  bg.innerHTML = `<div class="pa-modal" style="max-width:520px;padding:20px 22px;max-height:92vh;overflow:auto" onclick="event.stopPropagation()">
+    <div class="pa-modal-title" style="margin-bottom:2px">✉ Copia del Reporte Diario de avance</div>
+    <div style="font-size:11.5px;color:var(--dim)">El reporte de las 10:00 pm te llega siempre a ti. Aquí eliges si también se copia a alguien más (por ejemplo, mientras estás de vacaciones).</div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13px;cursor:pointer"><input type="checkbox" id="corteAct" ${c.activa?'checked':''}> <b>Copiar el reporte a otras personas</b></label>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:150px"><label style="${lbl}">Desde (opcional)</label><input type="date" id="corteDesde" value="${esc(c.desde||'')}" style="${inp};width:100%"></div>
+      <div style="flex:1;min-width:150px"><label style="${lbl}">Hasta (opcional)</label><input type="date" id="corteHasta" value="${esc(c.hasta||'')}" style="${inp};width:100%"></div></div>
+    <div style="font-size:10.5px;color:var(--dim);margin-top:4px">Con fechas, se enciende y se apaga solo. Sin fechas, queda encendido hasta que lo apagues.</div>
+    <label style="${lbl}">¿A quién se copia?</label>
+    <div style="display:flex;flex-direction:column;gap:5px">${CORTE_CONTACTOS.map(x=>`<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;cursor:pointer"><input type="checkbox" class="corteCc" value="${esc(x[1])}" ${(c.copias||[]).includes(x[1])?'checked':''}> ${esc(x[0])} <span style="color:var(--dim);font-size:11px">${esc(x[1])}</span></label>`).join('')}</div>
+    <label style="${lbl}">Otros correos (separados por coma)</label><input id="corteExtra" value="${esc(extra.join(', '))}" placeholder="persona@c3ntro.com" style="${inp};width:100%">
+    <div id="corteEstado" style="font-size:11.5px;margin-top:12px;padding:8px 10px;border-radius:6px;background:var(--surface2)"></div>
+    <div id="corteErr" style="color:var(--red);font-size:11.5px;margin-top:6px;min-height:14px">${window._corteCfgFalta?'Falta crear la tabla config_correo en Supabase (SQL de la copia del reporte). Mientras tanto se guarda solo en este navegador y el script de Google no lo verá.':''}</div>
+    ${(c.historial||[]).length?`<details style="margin-top:6px;font-size:11px;color:var(--dim)"><summary style="cursor:pointer">Historial de cambios</summary>${(c.historial||[]).slice(-8).reverse().map(h=>`<div style="margin-top:3px">${esc(String(h.ts||'').slice(0,16).replace('T',' '))} · ${esc(h.por||'')} · ${esc(h.txt||'')}</div>`).join('')}</details>`:''}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="pa-btn pa-btn-ghost" onclick="document.getElementById('corteCfgBg').remove()">Cancelar</button><button class="pa-btn pa-btn-primary" onclick="corteCfgGuardar()">Guardar</button></div></div>`;
+  bg.onclick = e=>{ if(e.target===bg) bg.remove(); };
+  document.body.appendChild(bg);
+  const leer = ()=>{
+    const cc = [...bg.querySelectorAll('.corteCc:checked')].map(i=>i.value).concat((document.getElementById('corteExtra').value||'').split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(Boolean));
+    return { activa:document.getElementById('corteAct').checked, desde:document.getElementById('corteDesde').value, hasta:document.getElementById('corteHasta').value, copias:[...new Set(cc)] };
+  };
+  window._corteLeer = leer;
+  const pinta = ()=>{ const v = leer(), el = document.getElementById('corteEstado'); if(!el) return;
+    const vig = corteCfgVigente(v), hoy = repDateKey(new Date());
+    el.innerHTML = !v.activa ? '⏸ <b>Apagado:</b> el reporte solo te llega a ti.' : !v.copias.length ? '⚠️ Está encendido pero no hay a quién copiar.' :
+      vig ? '✅ <b>Activo hoy:</b> se copiará a '+esc(v.copias.join(', '))+'.' : (v.desde && hoy<v.desde ? '🕒 <b>Programado:</b> empieza a copiar el '+esc(v.desde)+'.' : '⏸ <b>Fuera de fechas:</b> ya terminó el '+esc(v.hasta)+'; no se copia.'); };
+  bg.querySelectorAll('input').forEach(i=>{ i.oninput = pinta; i.onchange = pinta; }); pinta();
+}
+async function corteCfgGuardar(){
+  const v = window._corteLeer(), err = document.getElementById('corteErr');
+  const mal = v.copias.find(x=>!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+  if(mal){ err.textContent = 'El correo «'+mal+'» no es válido.'; return; }
+  if(v.activa && !v.copias.length){ err.textContent = 'Elige al menos a una persona para copiar, o apaga la opción.'; return; }
+  if(v.desde && v.hasta && v.hasta<v.desde){ err.textContent = 'La fecha final no puede ser antes de la inicial.'; return; }
+  const ant = await corteCfgCargar();
+  const txt = (v.activa ? 'Encendido' : 'Apagado') + (v.copias.length ? ' · copia a '+v.copias.join(', ') : '') + (v.desde||v.hasta ? ' · '+(v.desde||'…')+' a '+(v.hasta||'…') : '');
+  const c = Object.assign({}, v, { historial:(ant.historial||[]).concat([{ ts:new Date().toISOString(), por:(typeof _miNombre!=='undefined'&&_miNombre)||'Admin', txt }]).slice(-30) });
+  try{ localStorage.setItem(CORTE_CFG_KEY, JSON.stringify(c)); }catch(e){}
+  if(typeof _supa!=='undefined' && _supa){
+    try{
+      const { error } = await _supa.from('config_correo').upsert({ id:'reporte_diario', data:c, updated_at:new Date().toISOString() }, { onConflict:'id' });
+      if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.message||'')+' '+(error.code||''))) window._corteCfgFalta = true; err.textContent = window._corteCfgFalta ? 'Falta crear la tabla config_correo en Supabase (SQL de la copia del reporte). Se guardó solo en este navegador.' : 'No se pudo guardar en Supabase: '+error.message; return; }
+    }catch(e){ err.textContent = 'No se pudo guardar: '+(e.message||e); return; }
+  }
+  document.getElementById('corteCfgBg')?.remove();
+  try{ if(typeof toast==='function') toast('Copia del reporte guardada'); }catch(e){}
 }
 async function bitRecargar(){ await bitCargar(); if(curView==='bitacora') bitRenderVista(); bitRefrescarModal(); }
 function bitAbrirVista(actId){ if(actId) BIT_SEL = actId; goView('bitacora'); }
