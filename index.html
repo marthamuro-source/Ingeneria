@@ -4378,6 +4378,7 @@ async function permisosLoadSupabase(){
 let VISITAS = (()=>{ try{ const v = JSON.parse(localStorage.getItem('c3ntro_visitas')||'[]'); return Array.isArray(v) ? v : []; }catch(e){ return []; } })();
 let _visIdx = null;
 function visitasSaveLocal(){ _visIdx = null; try{ localStorage.setItem('c3ntro_visitas', JSON.stringify(VISITAS)); }catch(e){} }
+function visitaPide(v){ return !(v && v.pideReporte===false); }   // por omisión toda visita pide reporte
 function visitaMismaPersona(a, b){ return !!a && !!b && (a===b || a.indexOf(b.split(' ')[0])>=0 || b.indexOf(a.split(' ')[0])>=0); }
 function cronoVisitasDia(nombre, key){
   if(!nombre || !key || !VISITAS.length) return [];
@@ -4394,8 +4395,9 @@ async function saveVisitaSupabase(rec, action){
   try{
     if(action==='add'){
       const fila = {id:rec.id, persona:rec.persona, fecha:rec.fecha, fraccion:rec.fr, proyecto:rec.proyecto||null, lugar:rec.lugar||null, nota:rec.nota||null, grupo:rec.grupo||null};
-      const r1 = await _supa.from('visitas_dia').upsert(Object.assign({reporte:rec.reporte||null}, fila), {onConflict:'id'});
-      if(r1 && r1.error){ await _supa.from('visitas_dia').upsert(fila, {onConflict:'id'}); }   // la columna "reporte" aún no existe: se guarda sin ella
+      let r1 = await _supa.from('visitas_dia').upsert(Object.assign({reporte:rec.reporte||null, pide_reporte:visitaPide(rec)}, fila), {onConflict:'id'});
+      if(r1 && r1.error){ r1 = await _supa.from('visitas_dia').upsert(Object.assign({reporte:rec.reporte||null}, fila), {onConflict:'id'}); }   // aún no existe la columna "pide_reporte"
+      if(r1 && r1.error){ await _supa.from('visitas_dia').upsert(fila, {onConflict:'id'}); }   // tampoco "reporte": se guarda sin ellas
     }
     else await _supa.from('visitas_dia').delete().eq('id', rec.id);
   }catch(e){ console.warn('saveVisitaSupabase error', e); }
@@ -4403,13 +4405,15 @@ async function saveVisitaSupabase(rec, action){
 async function visitasLoadSupabase(){
   if(!_supa) return;
   try{
-    let {data, error} = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo,reporte');
+    let {data, error} = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo,reporte,pide_reporte');
+    if(error){ const r3 = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo,reporte'); data = r3.data; error = r3.error; }   // sin columna "pide_reporte"
     if(error){ const r2 = await _supa.from('visitas_dia').select('id,persona,fecha,fraccion,proyecto,lugar,nota,grupo'); data = r2.data; error = r2.error; }   // sin columna "reporte"
     if(error || !data) return;                       // la tabla aún no existe: se sigue con lo guardado en el navegador
     const remoto = {};
-    data.forEach(r=>{ remoto[r.id] = {id:r.id, persona:r.persona, fecha:String(r.fecha).slice(0,10), fr:(parseFloat(r.fraccion)>=1?1:0.5), proyecto:r.proyecto||'', lugar:r.lugar||'', nota:r.nota||'', grupo:r.grupo||r.id, reporte:r.reporte||null}; });
+    data.forEach(r=>{ remoto[r.id] = {id:r.id, persona:r.persona, fecha:String(r.fecha).slice(0,10), fr:(parseFloat(r.fraccion)>=1?1:0.5), proyecto:r.proyecto||'', lugar:r.lugar||'', nota:r.nota||'', grupo:r.grupo||r.id, reporte:r.reporte||null, pideReporte:(r.pide_reporte===undefined ? undefined : r.pide_reporte!==false)}; });
     VISITAS.forEach(v=>{
       if(!remoto[v.id]){ remoto[v.id] = v; saveVisitaSupabase(v, 'add'); }
+      else if(v.pideReporte===false && remoto[v.id].pideReporte===undefined){ remoto[v.id].pideReporte = false; }   // la columna "pide_reporte" aún no existe: se respeta lo local
       else if(v.reporte && !remoto[v.id].reporte){ remoto[v.id].reporte = v.reporte; saveVisitaSupabase(remoto[v.id], 'add'); }   // reporte capturado antes de crear la columna
     });   // lo capturado antes de crear la tabla se sube
     VISITAS = Object.keys(remoto).map(k=>remoto[k]); visitasSaveLocal();
@@ -4646,6 +4650,7 @@ function visitaOpenModal(persona, desde, desdePlan){
     +   '<div style="grid-column:1/3"><input type="text" id="visProyOtro" placeholder="Escribe el proyecto" style="display:none;'+inp+'"></div>'
     +   '<div style="grid-column:1/3"><label style="'+lbl+'">Lugar / oficina</label><input type="text" id="visLugar" maxlength="80" placeholder="Ej. Oficinas del cliente, sitio Tlalnepantla" style="'+inp+'"></div>'
     +   '<div style="grid-column:1/3"><label style="'+lbl+'">Nota o motivo (opcional)</label><textarea id="visNota" rows="2" maxlength="200" style="'+inp+';resize:vertical"></textarea></div>'
+    +   '<div style="grid-column:1/3;padding:8px 10px;border-radius:8px;background:rgba(14,165,183,.08);border:0.5px solid rgba(14,165,183,.35)"><label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text);cursor:pointer"><input type="checkbox" id="visPide" checked> Pedir reporte de lo realizado en la visita</label><div style="font-size:10.5px;color:var(--dim);margin-top:4px">Si lo desmarcas, no queda pendiente ning&uacute;n reporte de esta visita y ese d&iacute;a cuenta como justificado. El proyectista igual podr&aacute; reportarla si quiere.</div></div>'
     + '</div>'
     + '<div style="font-size:10.5px;color:var(--dim);margin-bottom:12px">Si eliges varios d&iacute;as, solo se registran los d&iacute;as h&aacute;biles (se saltan fines de semana, festivos y vacaciones).</div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="pa-btn pa-btn-ghost" onclick="document.getElementById(\'visitaBg\').remove();if(window._visDesdePlan&&typeof planOpen===\'function\')planOpen()">Cancelar</button><button class="pa-btn pa-btn-primary" onclick="visitaGuardar()">Guardar visita</button></div>'
@@ -4663,6 +4668,7 @@ function visitaGuardar(){
   if(proy==='__otro__') proy = (document.getElementById('visProyOtro').value||'').trim();
   const lugar = (document.getElementById('visLugar').value||'').trim();
   const nota = (document.getElementById('visNota').value||'').trim();
+  const pideRep = !document.getElementById('visPide') || document.getElementById('visPide').checked;
   if(!persona || !/^\d{4}-\d{2}-\d{2}$/.test(desde)){ alert('Elige la persona y la fecha.'); return; }
   if(hasta<desde){ alert('La fecha final no puede ser anterior a la inicial.'); return; }
   if(!proy){ alert('Elige el proyecto de la visita.'); return; }
@@ -4673,7 +4679,7 @@ function visitaGuardar(){
     const k = repDateKey(d);
     if(!isWeekend(d) && !FESTIVOS.includes(k) && !(VACACIONES[persona] && VACACIONES[persona].has(k))){
       const cur = cronoVisitaFr(persona, k);
-      if(cur+fr <= 1+1e-9) nuevos.push({id:grupo+'_'+k, persona, fecha:k, fr, proyecto:proy, lugar, nota, grupo});
+      if(cur+fr <= 1+1e-9) nuevos.push({id:grupo+'_'+k, persona, fecha:k, fr, proyecto:proy, lugar, nota, grupo, pideReporte:pideRep});
     }
     d.setDate(d.getDate()+1);
   }
@@ -4710,7 +4716,8 @@ function visitaReporteModal(id){
   bg.innerHTML = '<div class="pa-modal" style="max-width:480px;padding:20px 22px" onclick="event.stopPropagation()">'
     + '<div class="pa-modal-title" style="margin-bottom:4px">🏢 Reporte de la visita / reuni&oacute;n</div>'
     + '<div style="font-size:12px;color:#35c5d8;margin-bottom:2px;padding:8px 12px;background:rgba(14,165,183,.1);border-radius:6px"><b>'+planCancelEsc(v.proyecto||'')+'</b>'+(v.lugar?' &middot; '+planCancelEsc(v.lugar):'')+' &middot; '+planCancelEsc(v.persona.split(' ').slice(0,2).join(' '))+' &middot; '+dm+(v.fr<1?' &middot; media jornada':' &middot; d&iacute;a completo')+(v.nota?'<div style="font-size:11px;color:var(--dim);margin-top:3px">'+planCancelEsc(v.nota)+'</div>':'')+'</div>'
-    + '<label style="'+lbl+'">&iquest;Qu&eacute; se hizo en la visita / reuni&oacute;n? *</label>'
+    + ((typeof _userRole==='undefined' || _userRole!=='proyectista') ? '<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text);cursor:pointer;margin-top:10px"><input type="checkbox" '+(visitaPide(v)?'checked ':'')+'onchange="visitaTogglePide(\''+v.id+'\',this.checked)"> Pedir reporte de esta visita'+(v.grupo && VISITAS.filter(function(x){return x.grupo===v.grupo;}).length>1?' (aplica a todos sus d&iacute;as)':'')+'</label>' : '')
+    + '<label style="'+lbl+'">&iquest;Qu&eacute; se hizo en la visita / reuni&oacute;n?'+(visitaPide(v)?' *':' (opcional)')+'</label>'
     + '<textarea id="visRepTexto" rows="5" maxlength="1500" '+(puede?'':'readonly')+' placeholder="Describe lo que se hizo, con qui&eacute;n, qu&eacute; se revis&oacute; o resolvi&oacute;..." style="'+inp+'">'+planCancelEsc(r.texto||'')+'</textarea>'
     + '<label style="'+lbl+'">Acuerdos o pendientes (opcional)</label>'
     + '<textarea id="visRepAcuerdos" rows="3" maxlength="800" '+(puede?'':'readonly')+' placeholder="Acuerdos, compromisos, siguientes pasos..." style="'+inp+'">'+planCancelEsc(r.acuerdos||'')+'</textarea>'
@@ -4720,6 +4727,16 @@ function visitaReporteModal(id){
     + '</div>';
   bg.onclick = function(e){ if(e.target===bg) bg.remove(); };
   document.body.appendChild(bg);
+}
+function visitaTogglePide(id, val){
+  const v = VISITAS.find(function(x){ return x.id===id; }); if(!v) return;
+  const l = v.grupo ? VISITAS.filter(function(x){ return x.grupo===v.grupo; }) : [v];
+  l.forEach(function(x){ x.pideReporte = !!val; saveVisitaSupabase(x, 'add'); });
+  visitasSaveLocal();
+  if(typeof visitaPanelProyectista==='function' && document.getElementById('calProyVisitas')) visitaPanelProyectista(v.fecha);
+  if(document.getElementById('planModalBg') && typeof planOpen==='function' && !document.getElementById('visRepBg')) planOpen();
+  if(typeof renderVacList==='function' && document.getElementById('vacList')) renderVacList();
+  if(typeof curView!=='undefined' && curView==='reporteo' && typeof REP_ROWS!=='undefined' && REP_ROWS.length && typeof renderReporteo==='function') renderReporteo();
 }
 function visitaReporteGuardar(id){
   const v = VISITAS.find(function(x){ return x.id===id; }); if(!v || !visitaPuedeReportar(v)) return;
@@ -4749,10 +4766,10 @@ function visitaPanelProyectista(fecha){
     const ok = !!(v.reporte && v.reporte.texto), puede = visitaPuedeReportar(v);
     return '<div style="margin-top:12px;padding:12px 14px;border-radius:10px;background:rgba(14,165,183,.08);border:0.5px solid rgba(14,165,183,.4)">'
       + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:13px;font-weight:600;color:#35c5d8">🏢 Visita / reuni&oacute;n'+(v.fr<1?' (media jornada)':' (d&iacute;a completo)')+'</span><span style="font-size:11.5px;color:var(--text)">'+planCancelEsc(v.proyecto||'')+(v.lugar?' &middot; '+planCancelEsc(v.lugar):'')+'</span><span style="flex:1"></span>'
-      + (ok?'<span style="font-size:11px;color:var(--green)">✓ Reportada</span>':'<span style="font-size:11px;color:var(--amber)">Falta reportar qu&eacute; se hizo</span>')+'</div>'
+      + (ok?'<span style="font-size:11px;color:var(--green)">✓ Reportada</span>':(visitaPide(v)?'<span style="font-size:11px;color:var(--amber)">Falta reportar qu&eacute; se hizo</span>':'<span style="font-size:11px;color:var(--dim)">No se te pide reporte de esta visita</span>'))+'</div>'
       + (v.nota?'<div style="font-size:11px;color:var(--dim);margin-top:4px">'+planCancelEsc(v.nota)+'</div>':'')
       + (ok?'<div style="font-size:12px;color:var(--text);margin-top:8px;white-space:pre-wrap">'+planCancelEsc(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div style="font-size:11px;color:var(--dim);margin-top:4px;white-space:pre-wrap"><b>Acuerdos:</b> '+planCancelEsc(v.reporte.acuerdos)+'</div>':''):'')
-      + '<div style="margin-top:10px"><button class="pa-btn '+(ok?'pa-btn-ghost':'pa-btn-primary')+'" onclick="visitaReporteModal(\''+v.id+'\')">'+(puede?(ok?'Editar reporte':'📝 Reportar la visita'):'Ver reporte')+'</button></div>'
+      + '<div style="margin-top:10px"><button class="pa-btn '+((ok||!visitaPide(v))?'pa-btn-ghost':'pa-btn-primary')+'" onclick="visitaReporteModal(\''+v.id+'\')">'+(puede?(ok?'Editar reporte':(visitaPide(v)?'📝 Reportar la visita':'📝 Agregar reporte (opcional)')):'Ver reporte')+'</button></div>'
       + '</div>';
   }).join('');
 }
@@ -4765,7 +4782,7 @@ function visitaBloqueDia(fecha, pdf){
     return '<div class="sec">Visitas / reuniones del d&iacute;a</div>' + vs.map(function(v){
       const ok = v.reporte && v.reporte.texto;
       return '<div class="rep-card"><div class="rep-head"><span class="rep-name">'+e(v.persona.split(' ').slice(0,2).join(' '))+'</span><span class="rep-tag" style="background:#cffafe;color:#155e75">Visita'+(v.fr<1?' &frac12;':'')+'</span>'+(v.proyecto?'<span class="rep-folio">'+e(v.proyecto)+'</span>':'')+(v.lugar?'<span class="rep-folio">'+e(v.lugar)+'</span>':'')+'</div>'
-        + (ok?'<div class="rep-nota" style="white-space:pre-wrap">'+e(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div class="rep-cant" style="white-space:pre-wrap">Acuerdos: '+e(v.reporte.acuerdos)+'</div>':''):'<div class="rep-nota" style="color:#b91c1c">Sin reporte de lo realizado.</div>')+'</div>';
+        + (ok?'<div class="rep-nota" style="white-space:pre-wrap">'+e(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div class="rep-cant" style="white-space:pre-wrap">Acuerdos: '+e(v.reporte.acuerdos)+'</div>':''):(visitaPide(v)?'<div class="rep-nota" style="color:#b91c1c">Sin reporte de lo realizado.</div>':'<div class="rep-nota" style="color:#6b7280">No se pidi&oacute; reporte de esta visita.</div>'))+'</div>';
     }).join('');
   }
   return '<div style="margin-top:12px;padding-top:12px;border-top:0.5px solid var(--border)"><div style="font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">🏢 Visitas / reuniones ('+vs.length+')</div>'
@@ -4773,7 +4790,7 @@ function visitaBloqueDia(fecha, pdf){
       const ok = v.reporte && v.reporte.texto;
       return '<div onclick="visitaReporteModal(\''+v.id+'\')" style="padding:10px 12px;margin-bottom:6px;border-radius:8px;background:rgba(14,165,183,.08);border:0.5px solid rgba(14,165,183,.35);cursor:pointer">'
         + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:var(--text)">'+e(v.persona.split(' ').slice(0,2).join(' '))+'</span><span style="font-size:10px;padding:1px 6px;border-radius:10px;background:rgba(14,165,183,.18);color:#35c5d8">Visita'+(v.fr<1?' ½':'')+'</span><span style="font-size:11px;color:var(--dim)">'+e(v.proyecto||'')+(v.lugar?' · '+e(v.lugar):'')+'</span><span style="flex:1"></span>'+(ok?'<span style="font-size:10.5px;color:var(--green)">✓ reportada</span>':'<span style="font-size:10.5px;color:var(--amber)">sin reporte</span>')+'</div>'
-        + (ok?'<div style="font-size:12px;color:var(--text);margin-top:6px;white-space:pre-wrap">'+e(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div style="font-size:11px;color:var(--dim);margin-top:3px;white-space:pre-wrap"><b>Acuerdos:</b> '+e(v.reporte.acuerdos)+'</div>':''):'')
+        + (ok?'<div style="font-size:12px;color:var(--text);margin-top:6px;white-space:pre-wrap">'+e(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div style="font-size:11px;color:var(--dim);margin-top:3px;white-space:pre-wrap"><b>Acuerdos:</b> '+e(v.reporte.acuerdos)+'</div>':''):'<div style="font-size:11px;color:'+(visitaPide(v)?'var(--amber)':'var(--dim)')+';margin-top:4px">'+(visitaPide(v)?'Falta el reporte de lo realizado':'No se pidi&oacute; reporte de esta visita')+'</div>')
         + '</div>';
     }).join('') + '</div>';
 }
@@ -4824,7 +4841,7 @@ function renderVacList(){
   const visHtml = Object.keys(visGrupos).sort(function(a,b){ return visGrupos[a][0].fecha.localeCompare(visGrupos[b][0].fecha); }).map(function(g){
     const l = visGrupos[g].sort(function(a,b){ return a.fecha.localeCompare(b.fecha); }), v0 = l[0], v1 = l[l.length-1];
     const dm = function(f){ return parseInt(f.slice(8,10))+'/'+parseInt(f.slice(5,7)); };
-    const tip = 'Visita / reunión'+(v0.fr<1?' (media jornada)':'')+': '+[v0.proyecto, v0.lugar, v0.nota].filter(Boolean).join(' · ');
+    const tip = 'Visita / reunión'+(v0.fr<1?' (media jornada)':'')+': '+[v0.proyecto, v0.lugar, v0.nota].filter(Boolean).join(' · ')+(visitaPide(v0)?'':' · no requiere reporte');
     const rm = (_userRole !== 'proyectista') ? '<button onclick="visitaQuitarGrupo(\''+g+'\')" style="background:none;border:none;color:#35c5d8;cursor:pointer;font-size:11px;padding:0">✕</button>' : '';
     return '<span title="'+planCancelEsc(tip)+'" style="display:inline-flex;align-items:center;gap:4px;background:rgba(14,165,183,.12);border:1px solid rgba(14,165,183,.4);color:#35c5d8;font-size:11px;padding:3px 8px;border-radius:20px">🏢 '+planCancelEsc(v0.persona.split(' ')[0])+' '+(l.length>1?dm(v0.fecha)+'–'+dm(v1.fecha):dm(v0.fecha))+(v0.fr<1?' ½':'')+' · '+planCancelEsc(v0.proyecto||'')+rm+'</span>';
   }).join('');
@@ -5945,8 +5962,8 @@ function justGet(fecha, persona){
   }
   const _pm = cronoPermisoDia(persona, fecha);
   if(_pm && _pm.fr>=1) return { motivo: 'Permiso'+(_pm.motivo?': '+_pm.motivo:''), justificadoPor: 'Sistema', creado: '' };
-  { const _vs = (typeof cronoVisitasDia==='function') ? cronoVisitasDia(persona, fecha).filter(v=>v.reporte && v.reporte.texto) : [];
-    if(_vs.length) return { motivo: 'Visita / reunión reportada: '+(_vs[0].proyecto||''), justificadoPor: 'Sistema', creado: '', esVisita: true }; }
+  { const _vs = (typeof cronoVisitasDia==='function') ? cronoVisitasDia(persona, fecha).filter(v=>(v.reporte && v.reporte.texto) || !visitaPide(v)) : [];
+    if(_vs.length) return { motivo: (_vs[0].reporte && _vs[0].reporte.texto ? 'Visita / reunión reportada: ' : 'Visita / reunión (sin reporte requerido): ')+(_vs[0].proyecto||''), justificadoPor: 'Sistema', creado: '', esVisita: true }; }
   return null;
 }
 async function justLoad(){
@@ -6233,10 +6250,12 @@ function cronoCapacidadDia(fechaOrDate, persona, act){
     base = d.getDay()===5 ? ((act && act.jornadasExtra && act.jornadasExtra.viernes) ? 1 : CRONO_CAPACIDAD_VIERNES) : 1;
   }
   // Si se indica la persona, sus días de vacaciones no son laborables para ella: el trabajo se recorre.
-  if(persona && cronoEsVacacionPersona(persona, k)) return 0;
+  // (window._cronoCapEx solo lo usa cronoPronosticoInfo para saber cuánto recorrió cada causa por separado)
+  const _ex = window._cronoCapEx || null;
+  if(persona && !(_ex && _ex.vac) && cronoEsVacacionPersona(persona, k)) return 0;
   // Permiso especial de la persona: día completo = sin capacidad; medio día = la mitad
   // Visita / reunión: también quita tiempo (día completo = sin capacidad; media jornada = la mitad). Se suma al permiso, sin pasar de un día.
-  if(persona){ const pm = cronoPermisoDia(persona, k); const fr = Math.min(1, (pm ? pm.fr : 0) + cronoVisitaFr(persona, k)); if(fr>0) return fr>=1 ? 0 : base*(1-fr); }
+  if(persona){ const pm = (_ex && _ex.perm) ? null : cronoPermisoDia(persona, k); const fr = Math.min(1, (pm ? pm.fr : 0) + ((_ex && _ex.vis) ? 0 : cronoVisitaFr(persona, k))); if(fr>0) return fr>=1 ? 0 : base*(1-fr); }
   return base;
 }
 
@@ -6448,7 +6467,29 @@ function cronoPronosticoInfo(a, crono){
   const sinPausa = cronoCalcPronostico(subs, baseSin, a.responsable, reab, a);
   let diasVac = 0;
   if(fecha && sinVac && fecha > sinVac) diasVac = Math.max(1, (paWorkdays(sinVac, fecha)||1) - 1);
-  return {fecha, sinVac, diasVac, sinPausa};
+  // Cuánto de ese recorrido se debe a vacaciones, a permisos y a visitas / reuniones (en ese orden)
+  let nVac = 0, nPerm = 0, nVis = 0;
+  if(diasVac > 0){
+    const calc = ex => { window._cronoCapEx = ex; try{ return cronoCalcPronostico(subs, base, a.responsable, reab, a); } finally { window._cronoCapEx = null; } };
+    const dif = (x, y) => (x && y && y > x) ? Math.max(1, (paWorkdays(x, y)||1) - 1) : 0;
+    const f1 = calc({perm:true, vis:true});      // solo vacaciones
+    const f2 = calc({vis:true});                 // vacaciones + permisos
+    nVac = dif(sinVac, f1); nPerm = dif(f1, f2); nVis = dif(f2, fecha);
+    if(!(nVac + nPerm + nVis)) nVac = diasVac;
+  }
+  return {fecha, sinVac, diasVac, sinPausa, nVac, nPerm, nVis};
+}
+// Texto de por qué se recorrió la fecha: «por vacaciones», «por visita / reunión», «por permiso» o la combinación
+function cronoCausaPronTxt(p, corto){
+  if(!p || !p.diasVac) return '';
+  const partes = [];
+  if(p.nVac)  partes.push({ic:'🌴', n:p.nVac,  t:'vacaciones'});
+  if(p.nPerm) partes.push({ic:'📋', n:p.nPerm, t:'permiso'});
+  if(p.nVis)  partes.push({ic:'🏢', n:p.nVis,  t:'visita / reunión'});
+  if(!partes.length) partes.push({ic:'🌴', n:p.diasVac, t:'vacaciones'});
+  const dias = n => n+' día'+(n===1?'':'s');
+  if(partes.length===1) return corto ? partes[0].ic+' +'+partes[0].n+' por '+partes[0].t : partes[0].ic+' +'+dias(partes[0].n)+' por '+partes[0].t;
+  return corto ? partes.map(x=>x.ic+' +'+x.n+' '+x.t).join(' · ') : '+'+dias(p.diasVac)+' ('+partes.map(x=>x.ic+' '+x.n+' '+x.t).join(' · ')+')';
 }
 
 // ── Días hábiles restantes entre hoy y fecha ──
@@ -6922,7 +6963,7 @@ function renderReporteoView(){
             <span style="font-size:11px;padding:4px 12px;border-radius:20px;background:${semaforo==='warn'?'rgba(245,166,35,.1)':'rgba(61,214,140,.1)'};color:${pronColor}">
               📅 Pronóstico de entrega: ${cronoFmtDate(pron)} ${diasR!==null?'· '+diasR+' días hábiles restantes':''}
             </span>
-            ${_pinfo&&_pinfo.diasVac?`<span style="font-size:11px;padding:4px 12px;border-radius:20px;background:rgba(192,132,252,.14);color:#a56cf0" title="Sin vacaciones se habría entregado el ${cronoFmtDate(_pinfo.sinVac)}. Los días de vacaciones de ${segIndEsc(a.responsable||'')} que caen durante la actividad ya recorrieron la fecha.">🌴 +${_pinfo.diasVac} día${_pinfo.diasVac===1?'':'s'} por vacaciones (original ${cronoFmtDate(_pinfo.sinVac)})</span>`:''}
+            ${_pinfo&&_pinfo.diasVac?`<span style="font-size:11px;padding:4px 12px;border-radius:20px;background:rgba(192,132,252,.14);color:#a56cf0" title="Sin esos días fuera (vacaciones, permisos o visitas) se habría entregado el ${cronoFmtDate(_pinfo.sinVac)}. Los días que ${segIndEsc(a.responsable||'')} no está disponible durante la actividad ya recorrieron la fecha.">${cronoCausaPronTxt(_pinfo)} (original ${cronoFmtDate(_pinfo.sinVac)})</span>`:''}
             ${a.fechaTermino?`<span style="font-size:11px;color:var(--dim)">Fecha límite: ${cronoFmtDate(a.fechaTermino)}</span>`:''}
             <span style="font-size:10px;color:var(--dim);display:flex;align-items:center;gap:4px" title="Lunes a jueves se cuentan como jornada completa (9h efectivas) y el viernes como 6/9 de jornada (6h efectivas) — el cálculo ya reparte el trabajo con menos avance esperado para el viernes.">🕐 Ya considera jornada reducida de viernes (6h vs 9h)</span>
           </div>`;
@@ -11184,7 +11225,7 @@ function planBuildHTML() {
           var _vt = [v.proyecto, v.lugar, v.nota].filter(Boolean).join(' · ');
           if(v.reporte && v.reporte.texto) _vt += ' — Reporte: '+v.reporte.texto.slice(0,160);
           h += '<div title="Visita / reunión'+(v.fr<1?' (media jornada)':' (día completo)')+': '+planCancelEsc(_vt)+'" style="padding:3px 5px;background:rgba(14,165,183,.22);border-left:3px solid #0ea5b7;margin-bottom:2px;position:relative">'
-            + '<div onclick="event.stopPropagation();visitaReporteModal(\''+v.id+'\')" style="cursor:pointer;font-size:8px;font-weight:800;color:#35c5d8">🏢 VISITA'+(v.fr<1?' ½':'')+((v.reporte&&v.reporte.texto)?' ✓':' · sin reporte')+'</div>'
+            + '<div onclick="event.stopPropagation();visitaReporteModal(\''+v.id+'\')" style="cursor:pointer;font-size:8px;font-weight:800;color:#35c5d8">🏢 VISITA'+(v.fr<1?' ½':'')+((v.reporte&&v.reporte.texto)?' ✓':(visitaPide(v)?' · sin reporte':' · sin reporte requerido'))+'</div>'
             + '<div style="font-size:9px;font-weight:700;color:#35c5d8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(v.proyecto||'')+'</div>'
             + (v.lugar?'<div style="font-size:8px;color:#35c5d8;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(v.lugar)+'</div>':'')
             + '<span title="Quitar esta visita" onclick="event.stopPropagation();visitaQuitarDia(\''+v.id+'\')" style="position:absolute;top:1px;right:3px;font-size:9px;color:#35c5d8;cursor:pointer">✕</span>'
@@ -11419,7 +11460,7 @@ function planNotasFilas(a, crItem, cols, fd){
   var h='';
         var pinf=(typeof cronoPronosticoInfo==='function')?cronoPronosticoInfo(a,crItem):null;
         if(pinf&&pinf.diasVac){
-          h+='<tr class="pnota vac"><td></td><td colspan="'+cols+'"><b>&#127796; Vacaciones / permisos:</b> la fecha pron&oacute;stico se recorri&oacute; <b>+'+pinf.diasVac+' d&iacute;a'+(pinf.diasVac===1?'':'s')+' por vacaciones o permisos</b>: de '+fd(pinf.sinVac)+' a <b>'+fd(pinf.fecha)+'</b>.</td></tr>';
+          h+='<tr class="pnota vac"><td></td><td colspan="'+cols+'"><b>Fecha recorrida:</b> la fecha pron&oacute;stico se recorri&oacute; <b>'+cronoCausaPronTxt(pinf).replace(/&/g,'&amp;')+'</b>: de '+fd(pinf.sinVac)+' a <b>'+fd(pinf.fecha)+'</b>.</td></tr>';
         }
         if(a.reapertura&&a.reapertura.inicio){
           var escR=function(t){return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
@@ -19546,7 +19587,7 @@ function paRenderTipo(tipo){
     const _pronColor = _pronSub && a.fechaTermino
       ? (_pronSub <= a.fechaTermino ? 'var(--green)' : 'var(--amber)')
       : 'var(--dim)';
-    const pronSubTd = `<td style="text-align:center;white-space:nowrap;font-size:11px;color:${_pronColor};font-weight:${_pronSub?'500':'400'}">${_pronSubFmt}${_pronInfo&&_pronInfo.diasVac?`<div style="font-size:9.5px;color:#a56cf0;font-weight:500" title="Sin vacaciones: ${_pronInfo.sinVac}">🌴 +${_pronInfo.diasVac} por vacaciones</div>`:''}</td>`;
+    const pronSubTd = `<td style="text-align:center;white-space:nowrap;font-size:11px;color:${_pronColor};font-weight:${_pronSub?'500':'400'}">${_pronSubFmt}${_pronInfo&&_pronInfo.diasVac?`<div style="font-size:9.5px;color:#a56cf0;font-weight:500" title="Sin vacaciones, permisos ni visitas: ${_pronInfo.sinVac}">${cronoCausaPronTxt(_pronInfo, true)}</div>`:''}</td>`;
 
     if(tipo==='Proyecto'||tipo==='Planos de Conectividad'){
       const numBobinaTd = tipo==='Planos de Conectividad'
