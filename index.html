@@ -2688,7 +2688,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
               <select class="pa-select" id="paFiltResp-Proyecto" onchange="paRenderTipo('Proyecto')" title="Filtrar por responsable"><option value="">Todos los responsables</option></select>
               <select class="pa-select" id="paFiltEst-Proyecto" onchange="paRenderTipo('Proyecto')" title="Filtrar por estatus">
                 <option value="">Todos los estatus</option>
-                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option>En revisión</option><option>Terminado (máximo avance)</option><option>Terminado</option>
+                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option value="En revisión">En revisión interna</option><option>Terminado (máximo avance)</option><option>Terminado</option>
               </select>
             </div>
           </div>
@@ -2722,7 +2722,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
               <select class="pa-select" id="paFiltResp-Planos de Conectividad" onchange="paRenderTipo('Planos de Conectividad')" title="Filtrar por responsable"><option value="">Todos los responsables</option></select>
               <select class="pa-select" id="paFiltEst-Planos de Conectividad" onchange="paRenderTipo('Planos de Conectividad')" title="Filtrar por estatus">
                 <option value="">Todos los estatus</option>
-                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option>En revisión</option><option>Terminado (máximo avance)</option><option>Terminado</option>
+                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option value="En revisión">En revisión interna</option><option>Terminado (máximo avance)</option><option>Terminado</option>
               </select>
             </div>
           </div>
@@ -2773,7 +2773,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
               <select class="pa-select" id="paFiltResp-Trabajo Operativo" onchange="paRenderTipo('Trabajo Operativo')" title="Filtrar por responsable"><option value="">Todos los responsables</option></select>
               <select class="pa-select" id="paFiltEst-Trabajo Operativo" onchange="paRenderTipo('Trabajo Operativo')" title="Filtrar por estatus">
                 <option value="">Todos los estatus</option>
-                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option>En revisión</option><option>Terminado (máximo avance)</option><option>Terminado</option>
+                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option value="En revisión">En revisión interna</option><option>Terminado (máximo avance)</option><option>Terminado</option>
               </select>
             </div>
           </div>
@@ -2806,7 +2806,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
               <select class="pa-select" id="paFiltResp-Impresiones" onchange="paRenderTipo('Impresiones')" title="Filtrar por responsable"><option value="">Todos los responsables</option></select>
               <select class="pa-select" id="paFiltEst-Impresiones" onchange="paRenderTipo('Impresiones')" title="Filtrar por estatus">
                 <option value="">Todos los estatus</option>
-                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option>En revisión</option><option>Terminado (máximo avance)</option><option>Terminado</option>
+                <option>Sin iniciar</option><option>En progreso</option><option>En pausa</option><option value="En revisión">En revisión interna</option><option>Terminado (máximo avance)</option><option>Terminado</option>
               </select>
             </div>
           </div>
@@ -3201,7 +3201,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
             </select>
           </div>
           <div class="pa-field" id="paFolioWrap">
-            <label>Folio / Identificador</label>
+            <label>Folio maestro <span style="opacity:.6;font-weight:400;text-transform:none;letter-spacing:0">(el seguimiento y la bit&aacute;cora se agrupan por este folio)</span></label>
             <div style="display:flex;gap:4px;margin-bottom:4px;flex-wrap:wrap">
               <select id="paFolioYear" onchange="paFolioUpdate()" style="font-size:11px;padding:4px 6px;border-radius:6px;border:0.5px solid var(--border);background:var(--surface);color:var(--text);width:72px">
                 <option value="">Año</option>
@@ -3227,7 +3227,13 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
               </select>
               <input type="text" id="paFolioNum" onchange="paFolioUpdate()" oninput="paFolioUpdate()" placeholder="Núm" style="font-size:11px;padding:4px 6px;border-radius:6px;border:0.5px solid var(--border);background:var(--surface);color:var(--text);width:60px">
             </div>
-            <input type="text" id="paFFolio" placeholder="Ej. 2025-QRO-FED-191 o escribe libremente" style="margin-top:2px">
+            <input type="text" id="paFFolio" list="paFolioList" oninput="paFolioInfoUpdate()" onchange="paFolioInfoUpdate()" placeholder="Ej. 2025-QRO-FED-191 (elige uno existente o escribe uno nuevo)" style="margin-top:2px" autocomplete="off">
+            <datalist id="paFolioList"></datalist>
+            <div id="paFolioInfo" style="font-size:11px;margin-top:5px;line-height:1.5"></div>
+          </div>
+          <div class="pa-field" id="paIdentWrap">
+            <label>Identificador de esta asignaci&oacute;n <span style="opacity:.6;font-weight:400;text-transform:none;letter-spacing:0">(opcional)</span></label>
+            <input type="text" id="paFIdent" maxlength="120" placeholder="Ej. Asbuilt Segmento 33 · V2 ajustes" autocomplete="off">
           </div>
           <div class="pa-field" id="paNumBobinaWrap" style="display:none;max-width:120px">
             <label># Bobina</label>
@@ -3349,7 +3355,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
             <option>Sin iniciar</option>
             <option>En progreso</option>
             <option>En pausa</option>
-            <option>En revisión</option><option>Terminado (máximo avance)</option>
+            <option value="En revisión">En revisión interna</option><option>Terminado (máximo avance)</option>
             <option>Terminado</option>
             <option>Cancelada</option>
           </select>
@@ -6979,7 +6985,7 @@ function renderReporteoView(){
           const _cer = a.reapertura.cerrados||[];
           const _lbl = c=> c.resultado==='a_tiempo' ? '<span style="color:var(--green)">a tiempo</span>' : c.resultado==='retraso' ? `<span style="color:var(--red)">con retraso (+${c.dias||0} d)</span>` : '<span style="color:var(--dim)">sin fecha meta</span>';
           html += `<div style="margin-bottom:14px;padding:10px 12px;border-radius:8px;background:rgba(192,132,252,.08);border:0.5px solid rgba(192,132,252,.35);font-size:11px;color:var(--text)">
-            <div style="font-weight:600;margin-bottom:4px">🔄 Reabierta desde “Terminado (máximo avance)” — ${cronoFmtDate(a.reapertura.inicio)}</div>
+            <div style="font-weight:600;margin-bottom:4px">🔄 Reabierta para completar lo pendiente — ${cronoFmtDate(a.reapertura.inicio)}</div>
             ${_cer.map((c,i)=>`<div style="color:var(--dim);margin-top:2px">${i+1}ª entrega: ${c.entrega?cronoFmtDate(c.entrega):'—'} · ${_lbl(c)}${c.nota?' · Nota: <span style="color:var(--text)">'+segIndEsc(c.nota)+'</span>':''}</div>`).join('')}
             <div style="margin-top:6px;color:var(--dim)">Cuenta como <b style="color:var(--text)">una sola entrega</b>, sin devolución ni penalización. Si alguna de las entregas (tramos) tuvo retraso, la actividad queda con retraso. El pronóstico y la fecha límite (pronóstico + 1 día de revisión) se calculan con las subtareas nuevas${a.reapertura.ajustar===false?' <i>(la fecha límite se fijó a mano)</i>':''}.</div>
             ${_reabEspera ? `<div style="margin-top:8px;color:var(--amber)">⚠ Todavía no hay subtareas nuevas, por eso no hay pronóstico. <button type="button" class="et-act-btn" style="font-size:10px;background:rgba(74,143,212,.15);color:var(--accent)" onclick="event.stopPropagation();cronoAddSubtareaModal('${a.id}')">+ Agregar subtarea</button></div>` : ''}
@@ -9288,7 +9294,7 @@ function cronoGuardarReporte(){
   if(!st||!item) return;
   if(st.confirmada===false){ alert('Esta subtarea sigue por confirmar: confirma el plan antes de reportarla.'); return; }
   { const _paE = PA_ITEMS.find(x=>x.id===item.actividadId);
-    if(_userRole==='proyectista' && _paE && _paE.estatus!=='En progreso'){ alert('Esta actividad está «'+_paE.estatus+'». Solo se puede reportar cuando tu coordinación la marca como «En progreso».'); return; } }
+    if(_userRole==='proyectista' && _paE && _paE.estatus!=='En progreso'){ alert('Esta actividad está «'+paEstLabel(_paE.estatus)+'». Solo se puede reportar cuando tu coordinación la marca como «En progreso».'); return; } }
 
   // ¿Este reporte quedó por debajo del rendimiento diario esperado de la subtarea?
   // (se evalúa contra el acumulado ANTES de sumar este reporte, así detecta si con esto se completa la subtarea)
@@ -11033,6 +11039,13 @@ function planCanceladasSemana(week){
     const f = planCancelFecha(a); return !!f && f>=r[0] && f<=r[1];
   }));
 }
+// Actividades que siguen EN PAUSA: se marcan todos los días (y en todas las semanas del plan) desde que se pausaron hasta que se reanuden
+function planPausadasDia(member, ds){
+  return PA_ITEMS.filter(function(a){ return a.estatus==='En pausa' && a.responsable===member && a.fechaAsig && String(a.pausaInicio||a.fechaAsig).slice(0,10)<=ds; });
+}
+function planPausaDetalle(a){
+  return 'En pausa'+(a.pausaInicio?' desde '+planCancelDM(String(a.pausaInicio).slice(0,10)):'')+' · '+planCancelEsc(a.pausaMotivo||'sin motivo capturado')+' · Sigue en pausa hasta que se reanude';
+}
 function planCanceladasDia(member, ds){
   return PA_ITEMS.filter(function(a){ return a.estatus==='Cancelada' && a.responsable===member && planCancelFecha(a)===ds; });
 }
@@ -11205,8 +11218,9 @@ function planBuildHTML() {
         var _vis = isVac ? [] : cronoVisitasDia(member, dayStr);
         if(_vis.length && Math.min(1, _vis.reduce(function(s,v){return s+(v.fr>=1?1:0.5);},0) + (_perm?_perm.fr:0))>=1) dayActs = [];   // visita de día completo: no se pintan las demás actividades ese día
         var _canc = isVac ? [] : planCanceladasDia(member, dayStr);
-        var isOnly = dayActs.length === 1 && !_canc.length && !_vis.length;
-        var cellBg = isVac ? 'rgba(155,89,182,.08)' : (dayActs.length===0 && !_canc.length && !_vis.length) ? cellBg0 : 'transparent';
+        var _paus = isVac ? [] : planPausadasDia(member, dayStr);
+        var isOnly = dayActs.length === 1 && !_canc.length && !_vis.length && !_paus.length;
+        var cellBg = isVac ? 'rgba(155,89,182,.08)' : (dayActs.length===0 && !_canc.length && !_vis.length && !_paus.length) ? cellBg0 : 'transparent';
         var vacBord = isVac ? 'rgba(155,89,182,.3)' : cellBord;
         h += '<div onclick="planCellClick(\'' + member.replace(/\'/g,"\\'") + '\',\'' + dayStr + '\')" style="min-height:54px;border-radius:6px;background:'+cellBg+';border:0.5px solid '+vacBord+';cursor:pointer;overflow:hidden;position:relative">';
         if(isVac && dayActs.length===0){
@@ -11236,6 +11250,13 @@ function planBuildHTML() {
             + '<div style="font-size:8px;font-weight:800;color:#ff6b6b">🚫 CANCELADA</div>'
             + '<div style="font-size:8px;color:#ff8a8a;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.folio||a.actividad||'')+'</div>'
             + (a.actividad&&a.folio?'<div style="font-size:8px;color:#ff8a8a;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.actividad)+'</div>':'')
+            + '</div>';
+        });
+        _paus.forEach(function(a){
+          h += '<div title="'+planCancelEsc(planPausaDetalle(a))+'" style="padding:3px 5px;background:rgba(245,166,35,.22);border-left:3px solid #f5a623;margin-bottom:2px">'
+            + '<div style="font-size:8px;font-weight:800;color:#f5a623">⏸ EN PAUSA</div>'
+            + '<div style="font-size:8px;color:#f5b85a;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.folio||a.actividad||'')+'</div>'
+            + (a.actividad&&a.folio?'<div style="font-size:8px;color:#f5b85a;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.actividad)+'</div>':'')
             + '</div>';
         });
         dayActs.forEach(function(a) {
@@ -11464,7 +11485,7 @@ function planNotasFilas(a, crItem, cols, fd){
         }
         if(a.reapertura&&a.reapertura.inicio){
           var escR=function(t){return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
-          var tR='<b>&#128260; Reabierta</b> el '+fd(a.reapertura.inicio)+' desde &ldquo;Terminado (m&aacute;ximo avance)&rdquo;: ';
+          var tR='<b>&#128260; Reabierta</b> el '+fd(a.reapertura.inicio)+': ';
           tR+=(a.reapertura.cerrados||[]).map(function(c,i){
             return (i+1)+'&ordf; entrega '+(c.entrega?fd(c.entrega):'--')+' ('+(c.resultado==='a_tiempo'?'a tiempo':c.resultado==='retraso'?'con retraso +'+(c.dias||0)+' d':'sin fecha meta')+')'+(c.nota?' &mdash; <i>'+escR(c.nota)+'</i>':'');
           }).join('; ');
@@ -11641,7 +11662,7 @@ function planCorteSeccion(weeks, C){
           if(crP){ var cumpP=cronoCumplimiento(a,crP,wE); if(cumpP){ cump=cumpP; crItem=crP; prov=true; } }
         }
         if(!cump){
-          var enVentana=(ABIERTAS.indexOf(a.estatus)>=0 && a.fechaAsig<=wE && (a.fechaTermino||a.fechaAsig)>=wS);
+          var enVentana=(ABIERTAS.indexOf(a.estatus)>=0 && a.fechaAsig<=wE && ((a.fechaTermino||a.fechaAsig)>=wS || a.estatus==='En pausa'));
           var subsAll=(crItem&&crItem.subtareas)||[];
           var hayGen=((crItem&&crItem.reportes)||[]).some(function(r){return r.modo==='general';});
           if(enVentana && !subsAll.length && !hayGen && !(a.reapertura&&a.reapertura.inicio)){
@@ -11664,7 +11685,7 @@ function planCorteSeccion(weeks, C){
         if(entr) entr=String(entr).slice(0,10);
         if(entr && entr<wS) return;                                                // se entregó antes de esta semana
         // Actividad en pausa toda la semana (no se espera ningún avance): solo motivo, inicio y fin programados; sin desglosar subtareas
-        if(!entr && plan.fin>=wS){
+        if(!entr && (plan.fin>=wS || a.estatus==='En pausa')){     // en pausa: sale en TODAS las semanas hasta que se reanude, aunque su plan original ya haya vencido
           var pausadaSem=(typeof paEnPausaEnFecha==='function') && dias.some(function(ds){return paEnPausaEnFecha(a,ds);});
           var espSem=0;
           if(pausadaSem){ dias.forEach(function(ds){ if(plan.dias[ds]) Object.keys(plan.dias[ds]).forEach(function(k){ espSem+=plan.dias[ds][k]; }); }); }
@@ -11716,7 +11737,7 @@ function planCorteSeccion(weeks, C){
         if(_cerrada){
           // Actividad ya entregada/cerrada: no se califica como "Atrasada" ni "Programada"; se informa su cierre y, si aplica, cuántos días hábiles después de la entrega interna se entregó
           var _tarde = (entr && a.fechaTermino && entr>String(a.fechaTermino).slice(0,10) && typeof paDiasHabilesDespues==='function') ? paDiasHabilesDespues(String(a.fechaTermino).slice(0,10), entr) : 0;
-          _chipAct = entr ? '<span class="stchip st-fin" title="Ya se entregó">'+((a.estatus==='En revisión')?'En revisi&oacute;n':'Entregada')+'</span>'+(_tarde>0?'<br><span style="font-size:7.5px;color:#92400e">entreg&oacute; '+_tarde+' d&iacute;a'+(_tarde===1?'':'s')+' h&aacute;bil'+(_tarde===1?'':'es')+' despu&eacute;s de la entrega interna</span>':'') : chipDe('completada');
+          _chipAct = entr ? '<span class="stchip st-fin" title="Ya se entregó">'+((a.estatus==='En revisión')?'En revisi&oacute;n interna':'Entregada')+'</span>'+(_tarde>0?'<br><span style="font-size:7.5px;color:#92400e">entreg&oacute; '+_tarde+' d&iacute;a'+(_tarde===1?'':'s')+' h&aacute;bil'+(_tarde===1?'':'es')+' despu&eacute;s de la entrega interna</span>':'') : chipDe('completada');
         }
         h+='<td>'+(_cerrada?_chipAct:prov?(_enProc?'<span class="stchip st-prog" title="Ya inició: el día en curso se evalúa al cerrar">En proceso</span>':'<span class="stchip st-nuevo">Programada</span>'):weekEval&&cump.pct!==null?_chipAct:(_enProc?'<span class="stchip st-prog" title="Ya inició: el día en curso se evalúa al cerrar">En proceso</span>':'<span class="stchip st-nuevo">Programada</span>'))+'</td></tr>';
         h+=planNotasFilas(a,crItem,12,fd);
@@ -11956,7 +11977,8 @@ function planExportPDF(detallado) {
         var _visP=(isVac||isFest)?[]:cronoVisitasDia(member,ds);
         if(_visP.length && Math.min(1,_visP.reduce(function(s,v){return s+(v.fr>=1?1:0.5);},0)+(_pm2?_pm2.fr:0))>=1) acts=[];
         var _cancP=(isVac||isFest)?[]:planCanceladasDia(member,ds);
-        var isOnly=acts.length===1&&!isVac&&!_cancP.length&&!_visP.length;
+        var _pauP=(isVac||isFest)?[]:planPausadasDia(member,ds);
+        var isOnly=acts.length===1&&!isVac&&!_cancP.length&&!_visP.length&&!_pauP.length;
         h+='<td'+(isFest?' class="fe"':isVac?' class="vc"':'')+' style="min-width:80px;padding:4px;vertical-align:top">';
         h+='<div class="day-cell">';
         if(isFest){h+='<div class="cfe" style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center"><div>Descanso oficial'+((typeof FEST_LABELS!=='undefined'&&FEST_LABELS[ds])?'<div style="font-size:7.5px;font-weight:500;color:#92400e;line-height:1.2;margin-top:2px">'+escapeHtml(FEST_LABELS[ds])+'</div>':'')+'</div></div>';}
@@ -11968,6 +11990,9 @@ function planExportPDF(detallado) {
         });
         _cancP.forEach(function(a){
           h+='<div class="chip" style="background:#fee2e2;border-left:3px solid #b91c1c;color:#991b1b"><div class="chip-body"><b>CANCELADA</b>'+(a.folio?'<span class="sec-line" style="font-family:monospace">'+planCancelEsc(a.folio)+'</span>':'')+(a.actividad?'<span class="sec-line">'+planCancelEsc(a.actividad)+'</span>':'')+'</div></div>';
+        });
+        _pauP.forEach(function(a){
+          h+='<div class="chip" style="background:#fef3c7;border-left:3px solid #d97706;color:#92400e" title="'+planCancelEsc(planPausaDetalle(a))+'"><div class="chip-body"><b>EN PAUSA</b>'+(a.folio?'<span class="sec-line" style="font-family:monospace">'+planCancelEsc(a.folio)+'</span>':'')+(a.actividad?'<span class="sec-line">'+planCancelEsc(a.actividad)+'</span>':'')+'</div></div>';
         });
         acts.forEach(function(a){
           var isProg=a.estatus==='En progreso';
@@ -12001,7 +12026,7 @@ function planExportPDF(detallado) {
     h+='<div class="whdr">Semana '+(wi+1)+' - '+fWk(week)+'</div>';
     h+='<table class="lst"><thead><tr><th>Proyectista</th><th>'+(detallado?'Actividad / Subtareas':'Actividad')+'</th><th>'+(detallado?'Proyecto / Tipo &middot; Avance':'Proyecto / Tipo')+'</th><th>Folio</th><th>Inicio</th><th>Termino interno &middot; oficial</th><th>Estatus</th></tr></thead>';
     planMiembros().forEach(function(member){
-      var acts=planOrdenarActs(PA_ITEMS.filter(function(a){if(a.responsable!==member||!a.fechaAsig) return false;if(a.estatus==='Cancelada'){var _cf=planCancelFecha(a),_rg=planCancelRango(week);return !!_cf&&_cf>=_rg[0]&&_cf<=_rg[1];}return a.fechaAsig<=wE&&(a.fechaTermino||a.fechaAsig)>=wS;}));
+      var acts=planOrdenarActs(PA_ITEMS.filter(function(a){if(a.responsable!==member||!a.fechaAsig) return false;if(a.estatus==='Cancelada'){var _cf=planCancelFecha(a),_rg=planCancelRango(week);return !!_cf&&_cf>=_rg[0]&&_cf<=_rg[1];}if(a.estatus==='En pausa'&&String(a.pausaInicio||a.fechaAsig).slice(0,10)<=wE) return true;return a.fechaAsig<=wE&&(a.fechaTermino||a.fechaAsig)>=wS;}));
       acts.forEach(function(a){
         var col=gc(member),ini=gi(member);
         var isProg=a.estatus==='En progreso';
@@ -12019,7 +12044,7 @@ function planExportPDF(detallado) {
         h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+(a.folio||'--')+'</td>';
         h+='<td style="white-space:nowrap">'+fd(a.fechaAsig)+'</td>';
         h+='<td style="white-space:nowrap">'+fd(a.fechaTermino)+(a.fechaTermino?'<br><span style="font-size:7.5px;color:#9a3412">oficial '+fd(cronoFechaOficial(a.fechaTermino))+'</span>':'')+'</td>';
-        h+='<td style="color:'+ec+';font-weight:600">'+a.estatus+(a.estatus==='Cancelada'?'<br><span style="font-size:7.5px;font-weight:500">'+planCancelDetalle(a)+'</span>':'')+'</td></tr>';
+        h+='<td style="color:'+ec+';font-weight:600">'+paEstLabel(a.estatus)+(a.estatus==='Cancelada'?'<br><span style="font-size:7.5px;font-weight:500">'+planCancelDetalle(a)+'</span>':'')+'</td></tr>';
         h+=planNotasFilas(a,crItem,6,fd);
         if(subs.length){
           var dg=getDesg(a);
@@ -12327,7 +12352,7 @@ function calProyAvisoBloqueadas(){
       ['Proyecto','Trabajo Operativo','Impresiones','Planos de Conectividad'].includes(a.tipo) &&
       ['Sin iniciar','En pausa','En revisión'].includes(a.estatus));
     if(!mias.length) return '';
-    const lista = mias.slice(0,6).map(a=>`${a.folio||a.actividad||a.proyecto||'Actividad'} <span style="opacity:.7">(${a.estatus})</span>`).join(' · ');
+    const lista = mias.slice(0,6).map(a=>`${a.folio||a.actividad||a.proyecto||'Actividad'} <span style="opacity:.7">(${paEstLabel(a.estatus)})</span>`).join(' · ');
     return `<div style="margin:10px 0 0;padding:8px 10px;border-radius:8px;background:rgba(245,166,35,.08);border:0.5px solid rgba(245,166,35,.3);font-size:11px;color:var(--amber);line-height:1.45">⏳ ${mias.length} actividad${mias.length!==1?'es':''} aún no se puede${mias.length!==1?'n':''} reportar: ${lista}${mias.length>6?' …':''}. Se habilita${mias.length!==1?'n':''} cuando tu coordinación la marque como <b>En progreso</b>.</div>`;
   }catch(e){ return ''; }
 }
@@ -12714,7 +12739,7 @@ async function calProyGuardarReporteHoyG(){
   pendientes.forEach(entry=>{
     const pa = PA_ITEMS.find(x=>x.id===entry.actData.id);
     if(!pa) return;
-    if(_userRole==='proyectista' && pa.estatus!=='En progreso'){ noEnProgreso.push((pa.folio||pa.actividad||'actividad')+' ('+pa.estatus+')'); return; }
+    if(_userRole==='proyectista' && pa.estatus!=='En progreso'){ noEnProgreso.push((pa.folio||pa.actividad||'actividad')+' ('+paEstLabel(pa.estatus)+')'); return; }
     const item = cronoGetOrCreate(pa);
     if(!item.reportes) item.reportes=[];
     item.reportes.push({
@@ -12887,7 +12912,7 @@ async function calProyGuardarReporteHoy(){
     if(!st||!item) continue;
     if(st.confirmada===false){ bloqueadasConf.push(st.nombre); continue; } // plan sin confirmar: no se puede reportar
     { const _paE = PA_ITEMS.find(x=>x.id===item.actividadId);
-      if(_userRole==='proyectista' && _paE && _paE.estatus!=='En progreso'){ bloqueadasEst.push((_paE.folio||_paE.actividad||st.nombre)+' ('+_paE.estatus+')'); continue; } }
+      if(_userRole==='proyectista' && _paE && _paE.estatus!=='En progreso'){ bloqueadasEst.push((_paE.folio||_paE.actividad||st.nombre)+' ('+paEstLabel(_paE.estatus)+')'); continue; } }
 
     // Recalcular contra la subtarea recién recargada (por si su rendimiento cambió desde que se agregó a la lista)
     // Se evalúa contra el acumulado ANTES de sumar este reporte, así detecta si con esto se completa la subtarea.
@@ -16580,6 +16605,8 @@ const PA_MEMBERS = [
 ];
 // Proyectistas inactivos — conservan historial pero aparecen como Vacante
 const PA_INACTIVE = ['Cesar Augusto Orozpe Casique'];
+// "En revisión" se ve como "En revisión interna"; el valor guardado sigue siendo "En revisión" (no rompe datos ni reportes)
+function paEstLabel(s){ return s==='En revisión' ? 'En revisión interna' : s; }
 const PA_STATUS_CFG = {
   'Sin iniciar':  {cls:'bgr', dot:'var(--dim)'},
   'En progreso':  {cls:'bb',  dot:'var(--accent)'},
@@ -16692,8 +16719,8 @@ function bitLog(a, tipo, titulo, detalle, extra){
 
 // ── Detección de cambios en actividades ──
 function bitSnapA(a){
-  return { est:a.estatus||'', ini:a.fechaAsig||'', fin:a.fechaTermino||'', resp:a.responsable||'', folio:a.folio||'', proyecto:a.proyecto||'',
-           act:a.actividad||'', tipo:a.tipo||'', dev:a.devoluciones||0, notas:a.notas||'', ext:(typeof cronoExtraTxt==='function'?cronoExtraTxt(a):'') };
+  return { est:a.estatus||'', ini:a.fechaAsig||'', fin:a.fechaTermino||'', resp:a.responsable||'', folio:a.folio||'', ident:a.identificador||'', proyecto:a.proyecto||'',
+           act:a.actividad||'', tipo:a.tipo||'', dev:a.devoluciones||0, reab:(a.reapertura&&Array.isArray(a.reapertura.cerrados))?a.reapertura.cerrados.length:0, notas:a.notas||'', ext:(typeof cronoExtraTxt==='function'?cronoExtraTxt(a):'') };
 }
 function bitSnapAll(){
   try{ (PA_ITEMS||[]).forEach(a=>{ BIT_SNAP[a.id] = bitSnapA(a); }); BIT_LISTO = true; }catch(e){}
@@ -16716,7 +16743,7 @@ function bitOnActividad(a){
     if(/^pa_/.test(a.id) && t && Date.now()-t < 120000){
       const of = (typeof cronoVeFechaOficial==='function' && cronoVeFechaOficial() && a.fechaTermino && typeof cronoFechaOficial==='function') ? cronoFechaOficial(a.fechaTermino) : null;
       bitLog(a, 'asignada', 'Actividad asignada a '+(a.responsable||'—'),
-        [a.tipo&&('Tipo: '+a.tipo), a.proyecto&&('Proyecto: '+a.proyecto), a.folio&&('Folio: '+a.folio), a.actividad&&('Actividad: '+a.actividad),
+        [a.tipo&&('Tipo: '+a.tipo), a.proyecto&&('Proyecto: '+a.proyecto), a.folio&&('Folio maestro: '+a.folio), a.identificador&&('Identificador: '+a.identificador), a.actividad&&('Actividad: '+a.actividad),
          'Inicio: '+bitFd(a.fechaAsig)+' · Entrega interna: '+bitFd(a.fechaTermino)+(of?' · Subida oficial: '+bitFd(of):'')].filter(Boolean).join('\n'),
         { id:'asg|'+a.id });
     }
@@ -16749,11 +16776,11 @@ function bitOnActividad(a){
         bitLog(a,'terminado','Cerrada al máximo avance','Se cierra con lo avanzado; queda pendiente lo que falte.');
       }
     } else if(bitFinal(de) && !bitFinal(a2)){
-      if(de==='Terminado (máximo avance)'){
-        bitLog(a,'reapertura','Reabierta para completar lo pendiente', (a.reapertura&&a.reapertura.nota)?('Nota: '+a.reapertura.nota):'');
+      if((cur.reab||0) > (prev.reab||0)){
+        bitLog(a,'reapertura','Reapertura #'+(cur.reab)+': se retoma para completar lo pendiente', 'Estaba en: '+paEstLabel(de)+((a.reapertura&&a.reapertura.nota)?('\nNota: '+a.reapertura.nota):'')+'\nNo cuenta como devolución.');
       } else {
         if(window._bitRechazoAct===a.id){ window._bitRechazoAct = null; bitLog(a,'correccion','Regresada a progreso por reporte rechazado','La fecha de entrega queda sin efecto; la válida será la del día en que realmente termine.'); }
-        else bitLog(a,'correccion','Regresada a progreso por corrección', 'Devolución #'+(a.devoluciones||cur.dev||1)+(a2!=='En progreso'?' · Nuevo estatus: '+a2:''));
+        else { const _mv = window._bitDevMotivo; window._bitDevMotivo = null; bitLog(a,'correccion','Devolución #'+(a.devoluciones||cur.dev||1)+' por corrección o ajustes', 'Estaba en: '+paEstLabel(de)+(_mv?'\nMotivo: '+_mv:'')+(a2!=='En progreso'?'\nNuevo estatus: '+paEstLabel(a2):'')+'\nLa entrega anterior se descarta; la válida será la siguiente.'); }
       }
     } else if(bitFinal(de) && bitFinal(a2)){
       if(a2==='Terminado') bitLog(a,'terminado','Terminada (subida oficial)', a.fechaReal?'Fecha final real: '+bitFd(a.fechaReal):'');
@@ -16774,7 +16801,8 @@ function bitOnActividad(a){
   if(prev.resp!==cur.resp) bitLog(a,'reasignada','Reasignada: '+(prev.resp||'—')+' → '+(cur.resp||'—'),'');
   const dl = [];
   if(prev.act!==cur.act) dl.push('Actividad: «'+prev.act+'» → «'+cur.act+'»');
-  if(prev.folio!==cur.folio) dl.push('Folio: '+(prev.folio||'—')+' → '+(cur.folio||'—'));
+  if(prev.folio!==cur.folio) dl.push('Folio maestro: '+(prev.folio||'—')+' → '+(cur.folio||'—'));
+  if((prev.ident||'')!==(cur.ident||'')) dl.push('Identificador: '+(prev.ident||'—')+' → '+(cur.ident||'—'));
   if(prev.proyecto!==cur.proyecto) dl.push('Proyecto: '+(prev.proyecto||'—')+' → '+(cur.proyecto||'—'));
   if(prev.tipo!==cur.tipo) dl.push('Tipo: '+(prev.tipo||'—')+' → '+(cur.tipo||'—'));
   if(dl.length) bitLog(a,'datos','Datos de la actividad modificados', dl.join('\n'));
@@ -16927,7 +16955,7 @@ function bitHilos(){
   (PA_ITEMS||[]).forEach(a=>{
     paMapa[a.id] = a;
     const h = get(bitClaveDe(a.proyecto, a.folio, a.id), a);
-    h.acts.push({ id:a.id, nombre:a.actividad||'', estatus:a.estatus||'', responsable:bitNombreResp(a.responsable), viva:true });
+    h.acts.push({ id:a.id, nombre:a.actividad||'', ident:a.identificador||'', estatus:a.estatus||'', responsable:bitNombreResp(a.responsable), viva:true });
     h.ids.push(a.id); addResp(h, a.responsable);
     const u = a.updatedAt||a.createdAt||''; if(String(u)>String(h.ultimo)) h.ultimo = u;
   });
@@ -17068,14 +17096,14 @@ function bitPintaHilo(host, ref){
   let meta;
   if(!multi){
     const a = vivas[0];
-    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsable||'Sin asignar')}</span>${th.estatus?`<span class="bit-chip">${bitEsc(th.estatus)}</span>`:''}${a?`<span>${fechasDe(a)}</span>`:''}`;
+    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsable||'Sin asignar')}</span>${th.estatus?`<span class="bit-chip">${bitEsc(paEstLabel(th.estatus))}</span>`:''}${(a&&a.identificador)?`<span class="bit-chip">🏷 ${bitEsc(a.identificador)}</span>`:''}${a?`<span>${fechasDe(a)}</span>`:''}`;
   } else {
-    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsable||'Sin asignar')}</span><span class="bit-chip">${th.nActs} actividades</span>`+
-      `<div style="width:100%;font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.55">${th.acts.filter(x=>x.viva).map(x=>{ const a = vivas.find(p=>p.id===x.id);
-        return `<div>• <b style="color:var(--text)">${bitEsc(x.nombre||'—')}</b> — ${bitEsc(x.estatus||'')}${a?' · '+fechasDe(a):''}${(a&&th.responsables.length>1)?' · 👤 '+bitEsc(x.responsable):''}</div>`; }).join('')}</div>`;
+    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsable||'Sin asignar')}</span><span class="bit-chip">${th.nActs} asignaciones de este folio maestro</span>`+
+      `<div style="width:100%;font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.65">${th.acts.filter(x=>x.viva).map(x=>{ const a = vivas.find(p=>p.id===x.id);
+        return `<div>• <b style="color:var(--text)">${bitEsc(x.nombre||'—')}</b>${x.ident?` <span class="bit-chip">🏷 ${bitEsc(x.ident)}</span>`:''} — 👤 ${bitEsc(x.responsable||'Sin asignar')} · ${bitEsc(paEstLabel(x.estatus||''))}${a?' · '+fechasDe(a):''}</div>`; }).join('')}</div>`;
   }
   host.innerHTML = `<div class="bit-hd">
-      <h3>${bitEsc(th.proyecto||'Sin proyecto')} · <span style="font-family:monospace;color:var(--accent)">${bitEsc(th.folio||'sin folio')}</span>${!multi&&th.actividad?' — '+bitEsc(th.actividad):''}</h3>
+      <h3>${bitEsc(th.proyecto||'Sin proyecto')} · <span title="Folio maestro" style="font-family:monospace;color:var(--accent)">${bitEsc(th.folio||'sin folio')}</span>${!multi&&th.actividad?' — '+bitEsc(th.actividad):''}</h3>
       <div class="meta" style="flex-wrap:wrap">${meta}</div></div>
     <div class="bit-msgs">${msgs}</div>
     <div class="bit-comp">
@@ -17117,6 +17145,7 @@ function bitRenderVista(){
   top.innerHTML = `<div><h1>Bitácora</h1><div style="font-size:11.5px;color:var(--dim);margin-top:2px">${porPers?'Historial completo de cada proyectista: todo lo que se le asignó y lo que fue haciendo, en todos sus proyectos, día por día.':'Un hilo por folio (asignación): cada movimiento de sus actividades queda registrado en orden y puedes dejar indicaciones.'}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="bit-seg"><button class="${porPers?'':'on'}" onclick="bitModo('proyecto')">📁 Por proyecto</button><button class="${porPers?'on':''}" onclick="bitModo('persona')">👤 Por proyectista</button></div>
     ${(typeof _userRole!=='undefined' && _userRole==='admin')?'<button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="corteCfgModal()" title="Reporte diario de avance de las 10 pm: copiar a otra persona (ej. en vacaciones)">✉ Copia del reporte</button>':''}
+    ${(typeof _userRole!=='undefined' && _userRole==='admin')?'<button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitUnirFolios()" title="Reunir bajo un mismo folio maestro varias asignaciones que quedaron con folios distintos">🔗 Unir folios</button>':''}
     <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitImprimir()">🖨 Imprimir</button>
     <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitRecargar()">↻ Actualizar</button></div>`;
   if(porPers){ bitRenderPersonas(mount); return; }
@@ -17131,7 +17160,7 @@ function bitRenderVista(){
     if(!q && BIT_F.est==='activas' && !bitAbierta(h)) return false;      // al buscar se incluyen también las terminadas
     if(!q && BIT_F.est==='cerradas' && bitAbierta(h)) return false;
     if(BIT_F.resp && !h.responsables.includes(BIT_F.resp)) return false;
-    if(q && !norm([h.proyecto,h.folio,h.actividad,h.responsable].join(' ')).includes(q) && !(textoPorAct[h.id]||'').includes(q)) return false;
+    if(q && !norm([h.proyecto,h.folio,h.actividad,h.responsable,h.acts.map(x=>x.ident).join(' ')].join(' ')).includes(q) && !(textoPorAct[h.id]||'').includes(q)) return false;
     return true;
   });
   const porProy = {};
@@ -17480,6 +17509,60 @@ async function corteCfgGuardar(){
   }
   document.getElementById('corteCfgBg')?.remove();
   try{ if(typeof toast==='function') toast('Copia del reporte guardada'); }catch(e){}
+}
+// ── Unir folios: reúne varias asignaciones bajo un solo folio maestro ──
+// El folio que tenía cada una pasa a su «identificador» (si no tenía uno), así no se pierde nada.
+function bitUnirFolios(){
+  if(typeof _userRole==='undefined' || _userRole!=='admin'){ alert('Solo administración puede unir folios.'); return; }
+  const old = document.getElementById('bitUnirBg'); if(old) old.remove();
+  const esc = bitEsc;
+  const proys = [...new Set((PA_ITEMS||[]).map(a=>a.proyecto).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'es'));
+  const inp = 'width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--text);font-family:var(--font);font-size:12px';
+  const bg = document.createElement('div');
+  bg.id = 'bitUnirBg'; bg.className = 'pa-modal-bg open'; bg.style.zIndex = '100010';
+  bg.innerHTML = `<div class="pa-modal" style="max-width:640px;padding:20px 22px;max-height:92vh;overflow:auto" onclick="event.stopPropagation()">
+    <div class="pa-modal-title" style="margin-bottom:4px">🔗 Unir folios</div>
+    <div style="font-size:11.5px;color:var(--dim);margin-bottom:12px">Elige el proyecto, marca las asignaciones que son del mismo folio maestro y escribe (o elige) ese folio. El folio que tenían pasa a ser su identificador, y toda su bit&aacute;cora se junta en un solo hilo.</div>
+    <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:4px">Proyecto</label>
+    <select id="bitUnirProy" style="${inp};margin-bottom:10px"><option value="">— Selecciona —</option>${proys.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>
+    <label style="font-size:11px;color:var(--dim);display:block;margin-bottom:4px">Folio maestro destino</label>
+    <input id="bitUnirFolio" list="bitUnirList" placeholder="Elige uno existente o escribe el folio maestro" style="${inp};margin-bottom:4px" autocomplete="off"><datalist id="bitUnirList"></datalist>
+    <div style="font-size:10.5px;color:var(--dim);margin-bottom:10px">Si marcas una asignaci&oacute;n y no escribes folio, se usa el de la primera que marcaste.</div>
+    <div id="bitUnirLista" style="max-height:300px;overflow:auto;border:0.5px solid var(--border);border-radius:8px;padding:6px 8px;font-size:12px"><span style="color:var(--dim)">Elige un proyecto para ver sus asignaciones.</span></div>
+    <div id="bitUnirErr" style="font-size:11px;color:var(--red);margin-top:8px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="pa-btn pa-btn-ghost" id="bitUnirCancel">Cancelar</button><button class="pa-btn pa-btn-primary" id="bitUnirOk">Unir bajo el folio maestro</button></div></div>`;
+  document.body.appendChild(bg);
+  const selP = bg.querySelector('#bitUnirProy'), lista = bg.querySelector('#bitUnirLista'), dl = bg.querySelector('#bitUnirList'), err = bg.querySelector('#bitUnirErr');
+  const pinta = ()=>{
+    const p = selP.value; if(!p){ lista.innerHTML = '<span style="color:var(--dim)">Elige un proyecto para ver sus asignaciones.</span>'; dl.innerHTML=''; return; }
+    const acts = (PA_ITEMS||[]).filter(a=>a.proyecto===p && a.estatus!=='Cancelada').sort((x,y)=>String(x.folio||'').localeCompare(String(y.folio||''))||String(x.actividad||'').localeCompare(String(y.actividad||'')));
+    dl.innerHTML = [...new Set(acts.map(a=>a.folio).filter(Boolean))].map(f=>`<option value="${esc(f)}"></option>`).join('');
+    lista.innerHTML = acts.length ? acts.map(a=>`<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 2px;border-bottom:0.5px solid var(--border);cursor:pointer"><input type="checkbox" data-id="${esc(a.id)}" style="margin-top:3px"><span style="flex:1;min-width:0"><b style="font-family:monospace;color:var(--accent)">${esc(a.folio||'sin folio')}</b>${a.identificador?` <span class="bit-chip">🏷 ${esc(a.identificador)}</span>`:''} · ${esc(a.actividad||'—')}<br><span style="color:var(--dim);font-size:11px">👤 ${esc(bitNombreResp(a.responsable)||'Sin asignar')} · ${esc(paEstLabel(a.estatus||''))}</span></span></label>`).join('') : '<span style="color:var(--dim)">Este proyecto no tiene actividades.</span>';
+  };
+  selP.addEventListener('change', pinta);
+  const cierra = ()=>bg.remove();
+  bg.querySelector('#bitUnirCancel').addEventListener('click', cierra);
+  bg.addEventListener('click', cierra);
+  bg.querySelector('#bitUnirOk').addEventListener('click', ()=>{
+    err.textContent = '';
+    const ids = [...lista.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.getAttribute('data-id'));
+    if(!ids.length){ err.textContent = 'Marca al menos una asignación.'; return; }
+    let master = (bg.querySelector('#bitUnirFolio').value||'').trim();
+    const sel = ids.map(id=>PA_ITEMS.find(a=>a.id===id)).filter(Boolean);
+    if(!master) master = String(sel[0].folio||'').trim();
+    if(!master){ err.textContent = 'Escribe el folio maestro destino.'; return; }
+    let n = 0;
+    sel.forEach(a=>{
+      if(String(a.folio||'').trim()===master) return;
+      if(a.folio && !a.identificador) a.identificador = a.folio;      // lo que tenía pasa a ser su identificador
+      a.folio = master; a.updatedAt = new Date().toISOString();
+      paSave(a); n++;
+    });
+    cierra();
+    try{ if(typeof paRender==='function') paRender(); }catch(e){}
+    bitRenderVista();
+    try{ hoShowToast('🔗 '+n+' asignación'+(n===1?'':'es')+' unida'+(n===1?'':'s')+' al folio maestro '+master); }catch(e){}
+  });
 }
 async function bitRecargar(){ await bitCargar(); if(curView==='bitacora') bitRenderVista(); bitRefrescarModal(); }
 function bitAbrirVista(actId){ if(actId) BIT_SEL = actId; goView('bitacora'); }
@@ -19538,8 +19621,8 @@ function paRenderTipo(tipo){
       ? ` <span style="font-size:9px;color:var(--amber);font-weight:600;white-space:nowrap" title="Días hábiles que lleva en pausa">⏸${_dp}d</span>`
       : (_dp>0 ? ` <span style="font-size:9px;color:var(--dim);white-space:nowrap" title="Total de días hábiles que estuvo en pausa (histórico)">⏸${_dp}d hist.</span>` : '');
     const estatusTd = _puedoEditar
-      ? `<td style="cursor:pointer" onclick="paInlineStatus('${a.id}','${a.estatus||''}',this)" title="Clic para editar estatus"><span class="badge ${sc.cls}">${a.estatus}</span>${pausaBadge}</td>`
-      : `<td><span class="badge ${sc.cls}">${a.estatus}</span>${pausaBadge}</td>`;
+      ? `<td style="cursor:pointer" onclick="paInlineStatus('${a.id}','${a.estatus||''}',this)" title="Clic para editar estatus"><span class="badge ${sc.cls}">${paEstLabel(a.estatus)}</span>${pausaBadge}</td>`
+      : `<td><span class="badge ${sc.cls}">${paEstLabel(a.estatus)}</span>${pausaBadge}</td>`;
     const notasTd = _puedoEditar
       ? `<td style="cursor:pointer;min-width:100px" onclick="paInlineNotas('${a.id}','${notasVal}',this)" title="Clic para editar la nota">${notasDisplay}</td>`
       : `<td style="min-width:100px">${notasDisplay}</td>`;
@@ -21982,8 +22065,9 @@ function paAplicarEstatus(a, newEstatus){
   if(!_eraEntregada && _seraEntregada){
     a.fechaEntregaProy = hoy;
   } else if(_eraEntregada && !_seraEntregada && newEstatus!=='Cancelada'){
-    if(a.estatus === 'Terminado (máximo avance)'){
-      // Reapertura: la actividad se había cerrado "al máximo avance" y se retoma para completar lo pendiente.
+    const _tipoReg = window._paRegresoTipoTmp || (a.estatus==='Terminado (máximo avance)' ? 'reapertura' : 'devolucion');
+    if(_tipoReg === 'reapertura'){
+      // Reapertura: la actividad ya se había entregado o cerrado y se retoma para completar lo pendiente.
       // NO es una devolución (no hay penalización). Se guarda un corte del ciclo cerrado para no perder
       // si esa primera entrega fue a tiempo o con retraso; el ciclo nuevo arranca hoy con subtareas nuevas.
       let snap;
@@ -21997,11 +22081,13 @@ function paAplicarEstatus(a, newEstatus){
       a.fechaEntregaProy = null;
       window._paReabPendiente = a.id;
     } else {
+      // Devolución por corrección o ajustes: la entrega se descarta y cuenta como devolución del proyectista
+      window._bitDevMotivo = (window._paNotaReabTmp||'').trim() || null;
       a.fechaEntregaProy = null;
       a.devoluciones = (a.devoluciones||0) + 1;
     }
   }
-  window._paNotaReabTmp = null;
+  window._paNotaReabTmp = null; window._paRegresoTipoTmp = null;
   const _cambioPausa = (a.estatus==='En pausa') !== (newEstatus==='En pausa');
   // Cancelación: queda el motivo, la fecha y quién la hizo (no es entrega ni devolución). Al reactivarla se limpia.
   const _eraCancelada = a.estatus==='Cancelada';
@@ -22062,36 +22148,55 @@ function paPedirMotivoCancelacion(a){
 
 // ── Reapertura desde "Terminado (máximo avance)" ──
 // ¿Este cambio regresa la actividad a trabajo desde "Terminado (máximo avance)"?
+// Un «regreso» = una actividad ya entregada o terminada vuelve a trabajo. Siempre se pregunta de cuál de los dos tipos es:
+//   · Devolución por corrección o ajustes (suma al contador de devoluciones del proyectista)
+//   · Reapertura para completar lo pendiente (NO es devolución; cuenta aparte)
 function paEsReapertura(a, nuevo){
-  return !!a && a.estatus==='Terminado (máximo avance)' && !['En revisión','Terminado (máximo avance)','Terminado','Cancelada'].includes(nuevo);
+  return !!a && ['En revisión','Terminado (máximo avance)','Terminado'].includes(a.estatus) && !['En revisión','Terminado (máximo avance)','Terminado','Cancelada'].includes(nuevo);
 }
-// Pide una nota obligatoria (qué falta / por qué se reabre). Promesa: texto, o null si se cancela.
+function paReaperturasN(a){ return (a && a.reapertura && Array.isArray(a.reapertura.cerrados)) ? a.reapertura.cerrados.length : 0; }
+// Pregunta por qué regresa una actividad entregada: devolución (corrección o ajustes) o reapertura (completar pendiente), con nota obligatoria.
+// Promesa: la nota, o null si se cancela. El tipo elegido queda en window._paRegresoTipoTmp ('devolucion' | 'reapertura').
 function paPedirNotaReapertura(a){
   return new Promise(resolve=>{
     const old = document.getElementById('paReabNotaBg'); if(old) old.remove();
     const bg = document.createElement('div');
     bg.id = 'paReabNotaBg'; bg.className = 'pa-modal-bg open'; bg.style.zIndex = '100000';
     const nombre = (a && (a.folio || a.actividad)) || 'esta actividad';
-    const sug = ['Se completó lo pendiente del máximo avance','Llegó la información que faltaba','Ajuste solicitado por el cliente'];
-    bg.innerHTML = `<div class="pa-modal" style="max-width:500px;padding:20px 22px;max-height:92vh;overflow:auto" onclick="event.stopPropagation()">
-      <div class="pa-modal-title" style="margin-bottom:10px">🔄 Reabrir actividad</div>
+    const desde = a ? paEstLabel(a.estatus) : '';
+    let tipo = (a && a.estatus==='Terminado (máximo avance)') ? 'reapertura' : 'devolucion';
+    const SUG = {
+      devolucion:['Corrección de errores en la entrega','Ajustes solicitados por la revisión','Falta información en los planos'],
+      reapertura:['Se completó lo pendiente del máximo avance','Llegó la información que faltaba','Ajuste solicitado por el cliente']
+    };
+    const caja = (v, tit, desc)=>`<label data-tipo="${v}" style="display:block;cursor:pointer;padding:10px 12px;border-radius:8px;border:1.5px solid var(--border);margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><input type="radio" name="paRegTipo" value="${v}"><b style="font-size:12.5px;color:var(--text)">${tit}</b></div><div style="font-size:11px;color:var(--dim);margin:4px 0 0 24px">${desc}</div></label>`;
+    bg.innerHTML = `<div class="pa-modal" style="max-width:520px;padding:20px 22px;max-height:92vh;overflow:auto" onclick="event.stopPropagation()">
+      <div class="pa-modal-title" style="margin-bottom:10px">↩ Regresar actividad a trabajo</div>
       <div style="font-size:12px;color:var(--text);margin-bottom:4px"><b>${segIndEsc(nombre)}</b>${a&&a.proyecto?' · '+segIndEsc(a.proyecto):''}</div>
-      <div style="font-size:11px;color:var(--dim);margin-bottom:12px">Regresa de <b>Terminado (máximo avance)</b> a trabajo. No cuenta como devolución ni penaliza al proyectista: es una sola entrega, con un segundo tramo. La primera entrega queda registrada tal como fue (a tiempo o con retraso) y el nuevo pronóstico se calcula con las subtareas que asignes a partir de hoy.</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${sug.map(t=>`<button type="button" class="et-act-btn" data-sug="${segIndEsc(t)}" style="font-size:10.5px">${segIndEsc(t)}</button>`).join('')}</div>
-      <textarea id="paReabNotaTxt" rows="3" placeholder="Nota de la reapertura (obligatoria)…" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px;resize:vertical"></textarea>
+      <div style="font-size:11px;color:var(--dim);margin-bottom:12px">Estaba en <b>${segIndEsc(desde)}</b>. Elige por qué regresa; cada tipo se cuenta por separado en el seguimiento y en la bit&aacute;cora.</div>
+      ${caja('devolucion','Devolución por corrección o ajustes','La entrega tenía errores o requirió cambios. Cuenta como <b>devolución</b> del proyectista y esa entrega se descarta; la válida será la siguiente.')}
+      ${caja('reapertura','Reapertura para completar lo pendiente','No es devolución ni penaliza: es una sola entrega con un segundo tramo. La primera entrega queda registrada y se asignan subtareas nuevas.')}
+      <div id="paRegSug" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px"></div>
+      <textarea id="paReabNotaTxt" rows="3" placeholder="Nota (obligatoria): qué se corrige o qué falta…" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px 10px;resize:vertical"></textarea>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
         <button type="button" class="et-act-btn" id="paReabCancel">Cancelar</button>
-        <button type="button" class="et-act-btn" id="paReabOk" disabled style="background:rgba(74,143,212,.18);color:var(--accent);opacity:.5">🔄 Reabrir</button>
+        <button type="button" class="et-act-btn" id="paReabOk" disabled style="background:rgba(74,143,212,.18);color:var(--accent);opacity:.5">Regresar a trabajo</button>
       </div></div>`;
     document.body.appendChild(bg);
-    const txt = bg.querySelector('#paReabNotaTxt'), ok = bg.querySelector('#paReabOk');
+    const txt = bg.querySelector('#paReabNotaTxt'), ok = bg.querySelector('#paReabOk'), sug = bg.querySelector('#paRegSug');
     const upd = ()=>{ const v = txt.value.trim().length>=3; ok.disabled=!v; ok.style.opacity = v?'1':'.5'; };
+    const pinta = ()=>{
+      bg.querySelectorAll('[data-tipo]').forEach(l=>{ const on = l.getAttribute('data-tipo')===tipo; l.style.borderColor = on?'var(--accent)':'var(--border)'; l.style.background = on?'rgba(74,143,212,.08)':'transparent'; l.querySelector('input').checked = on; });
+      sug.innerHTML = SUG[tipo].map(t=>`<button type="button" class="et-act-btn" data-sug="${segIndEsc(t)}" style="font-size:10.5px">${segIndEsc(t)}</button>`).join('');
+      sug.querySelectorAll('[data-sug]').forEach(b=>b.addEventListener('click',()=>{ txt.value = b.getAttribute('data-sug'); upd(); txt.focus(); }));
+    };
+    bg.querySelectorAll('[data-tipo]').forEach(l=>l.addEventListener('click',()=>{ tipo = l.getAttribute('data-tipo'); pinta(); }));
+    pinta();
     txt.addEventListener('input', upd);
-    bg.querySelectorAll('[data-sug]').forEach(b=>b.addEventListener('click',()=>{ txt.value = b.getAttribute('data-sug'); upd(); txt.focus(); }));
     const fin = v=>{ bg.remove(); resolve(v); };
     bg.querySelector('#paReabCancel').addEventListener('click',()=>fin(null));
     bg.addEventListener('click',()=>fin(null));
-    ok.addEventListener('click',()=>{ const v=txt.value.trim(); if(v.length>=3) fin(v); });
+    ok.addEventListener('click',()=>{ const v=txt.value.trim(); if(v.length>=3){ window._paRegresoTipoTmp = tipo; fin(v); } });
     setTimeout(()=>txt.focus(),30);
   });
 }
@@ -22174,7 +22279,7 @@ function paInlineStatus(id, currentVal, td){
   const sel = document.createElement('select');
   sel.style.cssText='background:var(--surface2);border:1px solid rgba(74,143,212,.4);border-radius:4px;color:var(--text);font-family:var(--font);font-size:11px;padding:2px 5px;';
   ['Sin iniciar','En progreso','En pausa','En revisión','Terminado (máximo avance)','Terminado','Cancelada'].forEach(s=>{
-    const o=document.createElement('option'); o.value=o.textContent=s; if(s===currentVal) o.selected=true; sel.appendChild(o);
+    const o=document.createElement('option'); o.value=s; o.textContent=paEstLabel(s); if(s===currentVal) o.selected=true; sel.appendChild(o);
   });
   td.innerHTML=''; td.appendChild(sel); sel.focus();
   function save(){
@@ -22283,6 +22388,25 @@ function paTipoChange(){
   }
 }
 
+// Folios maestros ya existentes (del proyecto elegido primero) y resumen de sus asignaciones
+function paFolioListRefresh(){
+  const dl = document.getElementById('paFolioList'); if(!dl) return;
+  const proy = (document.getElementById('paFProyecto')||{}).value||'';
+  const mapa = {};
+  (PA_ITEMS||[]).forEach(a=>{ const f=String(a.folio||'').trim(); if(!f) return; const m = mapa[f] = mapa[f]||{f, proys:new Set(), n:0}; m.n++; if(a.proyecto) m.proys.add(a.proyecto); });
+  const l = Object.values(mapa).sort((x,y)=>{ const ax = proy && x.proys.has(proy) ? 0 : 1, ay = proy && y.proys.has(proy) ? 0 : 1; return ax-ay || x.f.localeCompare(y.f); });
+  dl.innerHTML = l.map(m=>`<option value="${String(m.f).replace(/"/g,'&quot;')}">${m.n} asignaci${m.n===1?'ón':'ones'}${m.proys.size?' · '+[...m.proys].join(', ').replace(/</g,'&lt;'):''}</option>`).join('');
+}
+function paFolioInfoUpdate(){
+  const box = document.getElementById('paFolioInfo'); if(!box) return;
+  const f = (document.getElementById('paFFolio').value||'').trim().toLowerCase();
+  if(!f){ box.innerHTML = ''; return; }
+  const otras = (PA_ITEMS||[]).filter(a=>String(a.folio||'').trim().toLowerCase()===f && a.id!==paModalEditId);
+  if(!otras.length){ box.innerHTML = '<span style="color:var(--dim)">🆕 Folio maestro nuevo: aún no tiene otras asignaciones.</span>'; return; }
+  const esc = t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  box.innerHTML = '<span style="color:var(--accent)">📎 Folio maestro existente · '+otras.length+' asignaci'+(otras.length===1?'ón':'ones')+':</span> '+
+    otras.map(a=>esc((a.responsable||'Sin asignar').split(' ').slice(0,2).join(' '))+(a.identificador?' ('+esc(a.identificador)+')':'')+' — '+esc(paEstLabel(a.estatus||''))).join(' · ');
+}
 function paFolioUpdate(){
   var y = document.getElementById('paFolioYear').value;
   var e = document.getElementById('paFolioEdo').value;
@@ -22291,6 +22415,7 @@ function paFolioUpdate(){
   var parts = [y,e,'UM',t,n].filter(Boolean);
   if(parts.length > 1){
     document.getElementById('paFFolio').value = parts.join('-');
+    paFolioInfoUpdate();
   }
 }
 
@@ -22307,6 +22432,7 @@ function paActSelChange(){
 }
 
 function paProjSelChange(){
+  setTimeout(function(){ try{ paFolioListRefresh(); }catch(e){} }, 0);
   const sel = document.getElementById('paFProyectoSel');
   const inp = document.getElementById('paFProyecto');
   if(sel.value==='__otro__'){
@@ -22331,6 +22457,7 @@ function paOpenModal(id, preselectedTipo){
     document.getElementById('paModalId').value = a.id;
     document.getElementById('paFTipo').value = a.tipo||'Proyecto';
     document.getElementById('paFFolio').value = a.folio||'';
+    { const _ie = document.getElementById('paFIdent'); if(_ie) _ie.value = a.identificador||''; }
     document.getElementById('paFNumBobina').value = a.numBobina||'';
     document.getElementById('paFActividad').value = a.actividad||'';
     document.getElementById('paFProyecto').value = a.proyecto||'';
@@ -22357,6 +22484,7 @@ function paOpenModal(id, preselectedTipo){
     document.getElementById('paModalId').value = '';
     document.getElementById('paFTipo').value = preselectedTipo||'Proyecto';
     document.getElementById('paFFolio').value = '';
+    { const _ie = document.getElementById('paFIdent'); if(_ie) _ie.value = ''; }
     ['paFolioYear','paFolioEdo','paFolioTipo'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
     var fn=document.getElementById('paFolioNum'); if(fn) fn.value='';
     document.getElementById('paFNumBobina').value = '';
@@ -22378,6 +22506,7 @@ function paOpenModal(id, preselectedTipo){
     document.getElementById('paFObs').value = '';
   }
   paTipoChange();
+  try{ paFolioListRefresh(); paFolioInfoUpdate(); }catch(e){}
   modal.classList.add('open');
   setTimeout(()=>document.getElementById('paFActividad').focus(),100);
 }
@@ -22439,6 +22568,7 @@ function paGuardar(){
     id: paModalEditId || paNextId(),
     tipo: document.getElementById('paFTipo').value,
     folio: document.getElementById('paFFolio').value.trim(),
+    identificador: (document.getElementById('paFIdent')?.value||'').trim(),
     numBobina: document.getElementById('paFNumBobina')?.value?.trim()||'',
     actividad,
     proyecto: document.getElementById('paFProyecto').value.trim(),
@@ -22588,7 +22718,7 @@ function paPasarActividad(id){
   if(_userRole==='proyectista') return;
   const a = PA_ITEMS.find(x=>x.id===id); if(!a) return;
   if(['En revisión','Terminado (máximo avance)','Terminado'].includes(a.estatus)){
-    alert('Esta actividad ya está entregada ('+a.estatus+'). Si hay que seguir trabajándola, primero regrésala a proceso desde ✎ Editar.'); return;
+    alert('Esta actividad ya está entregada ('+paEstLabel(a.estatus)+'). Si hay que seguir trabajándola, primero regrésala a proceso desde ✎ Editar.'); return;
   }
   const av = paTrasAvance(a), item = paTrasItem(a), resto = av.hay ? paTrasResto(item) : [];
   const pers = [...document.querySelectorAll('#paFResponsable option')].map(o=>o.value).filter(v=>v && v!==a.responsable);
@@ -22687,7 +22817,7 @@ function paDupAbrir(){
     return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--surface)">
       <div style="font-size:12.5px;font-weight:600;margin-bottom:6px">${paTxtE(a0.folio||'')} · ${paTxtE(a0.actividad||'')}<div style="font-weight:400;color:var(--dim);font-size:11px">${paTxtE(a0.proyecto||'')}</div></div>
       ${g.items.map((a,i)=>`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px dashed var(--border);font-size:12px">
-        <div style="flex:1;min-width:190px"><b>${paTxtE(paTrasNom(a.responsable))}</b> · ${paTxtE(a.estatus||'')} · <b>${avs[i].pct}%</b>${avs[i].reportes?` · ${avs[i].reportes} reporte${avs[i].reportes===1?'':'s'}`:''}<div style="color:var(--dim);font-size:10.5px">Asig. ${fd(a.fechaAsig)} · Término ${fd(a.fechaTermino)}${unicoMin && avs[i].pct===min ? ' · <span style="color:var(--amber)">sugerida para quitar (menos avance)</span>':''}</div></div>
+        <div style="flex:1;min-width:190px"><b>${paTxtE(paTrasNom(a.responsable))}</b> · ${paTxtE(paEstLabel(a.estatus||''))} · <b>${avs[i].pct}%</b>${avs[i].reportes?` · ${avs[i].reportes} reporte${avs[i].reportes===1?'':'s'}`:''}<div style="color:var(--dim);font-size:10.5px">Asig. ${fd(a.fechaAsig)} · Término ${fd(a.fechaTermino)}${unicoMin && avs[i].pct===min ? ' · <span style="color:var(--amber)">sugerida para quitar (menos avance)</span>':''}</div></div>
         <button class="pa-btn pa-btn-ghost" style="font-size:11px;padding:4px 9px" onclick="paDupQuitar('${a.id}')">Quitar esta</button>
       </div>`).join('')}
       <div style="text-align:right;margin-top:6px"><button class="pa-btn pa-btn-ghost" style="font-size:11px;padding:4px 9px" onclick="paDupDescartar('${g.key}')">No es duplicada</button></div>
@@ -23218,7 +23348,7 @@ function pdmOpen(name){
 
   const SECTIONS = [
     { label: 'En progreso',  items: enProceso,          color: 'var(--accent)' },
-    { label: 'En revisión',  items: enRevision,         color: 'var(--amber)'  },
+    { label: 'En revisión interna',  items: enRevision,         color: 'var(--amber)'  },
     { label: 'Terminado (máximo avance)', items: enMaxAvance, color: 'var(--green)' },
     { label: 'Sin iniciar',  items: sinIniciar,         color: 'var(--muted)'  },
     { label: 'En pausa',     items: enPausa,            color: 'var(--dim)'    },
@@ -23255,7 +23385,7 @@ function pdmOpen(name){
         ${a.notas?`<div style="font-size:10px;color:var(--muted);margin-top:4px;font-style:italic">📝 ${a.notas}</div>`:''}
         <div class="pdm-act-actions">
           <select class="pdm-status-sel" onchange="pdmUpdateStatus('${a.id}',this.value,this)">
-            ${['Sin iniciar','En progreso','En pausa','En revisión','Terminado (máximo avance)','Terminado','Cancelada'].map(s=>`<option${s===a.estatus?' selected':''}>${s}</option>`).join('')}
+            ${['Sin iniciar','En progreso','En pausa','En revisión','Terminado (máximo avance)','Terminado','Cancelada'].map(s=>`<option value="${s}"${s===a.estatus?' selected':''}>${paEstLabel(s)}</option>`).join('')}
           </select>
           <button class="pdm-edit-btn" onclick="pdmGoEdit('${a.id}','${a.tipo||'Proyecto'}')">✎ Editar completo</button>
           ${(()=>{ const dp = paDiasEnPausa(a); if(a.estatus==='En pausa'){ return `<span style="font-size:10px;color:var(--amber);font-weight:600;white-space:nowrap" title="Días hábiles que lleva en pausa">⏸ ${dp}d en pausa</span>`; } if(dp>0){ return `<span style="font-size:10px;color:var(--dim);white-space:nowrap" title="Total de días hábiles que estuvo en pausa (histórico)">⏸ ${dp}d pausados (hist.)</span>`; } return ''; })()}
@@ -23449,7 +23579,7 @@ function pdmGeneratePDF(period){
 
   function sBadge(s){
     const map={'Terminado':'#1a7f4b','Terminado (máximo avance)':'#2a8f6b','En progreso':'#1a4fa0','En revisión':'#7a5c00','En pausa':'#5a3a00','Sin iniciar':'#555'};
-    return `<span style="background:${map[s]||'#555'};color:#fff;padding:2px 7px;border-radius:4px;font-size:9px;font-weight:600">${s}</span>`;
+    return `<span style="background:${map[s]||'#555'};color:#fff;padding:2px 7px;border-radius:4px;font-size:9px;font-weight:600">${paEstLabel(s)}</span>`;
   }
 
   const sectionsHTML = SECTIONS_PDF.map(sec=>{
@@ -25095,7 +25225,7 @@ function paExportPDF(){
 
   const statusBadge = s => {
     const map={'Terminado':'#1a7f4b','Terminado (máximo avance)':'#2a8f6b','En progreso':'#1a4fa0','En revisión':'#7a5c00','En pausa':'#5a3a00','Sin iniciar':'#444'};
-    return `<span style="background:${map[s]||'#444'};color:#fff;padding:2px 8px;border-radius:4px;font-size:9px;font-weight:600">${s}</span>`;
+    return `<span style="background:${map[s]||'#444'};color:#fff;padding:2px 8px;border-radius:4px;font-size:9px;font-weight:600">${paEstLabel(s)}</span>`;
   };
 
   const today = repDateKey(new Date());
@@ -28573,9 +28703,10 @@ function segIndEnPeriodo(r, hoy){
 }
 function segIndStats(nombre, hoy){
   const rows = PA_ITEMS.filter(a=>a.responsable===nombre && a.estatus!=='Cancelada').map(a=>segIndClasifica(a,hoy)).filter(r=>segIndEnPeriodo(r,hoy));
-  const st = {nombre, rows, total:rows.length, entregadas:0, aTiempo:0, retraso:0, sinDato:0, pendientes:0, vencidas:0, devoluciones:0, rechazos:0, proxima:null};
+  const st = {nombre, rows, total:rows.length, entregadas:0, aTiempo:0, retraso:0, sinDato:0, pendientes:0, vencidas:0, devoluciones:0, reaperturas:0, rechazos:0, proxima:null};
   rows.forEach(r=>{
     st.devoluciones += (r.a.devoluciones||0);
+    st.reaperturas += paReaperturasN(r.a);
     try{ const it = (typeof CRONO_ITEMS!=='undefined' ? CRONO_ITEMS : []).find(x=>x.actividadId===r.a.id); if(it) st.rechazos += (it.reportes||[]).filter(x=>x && x.rechazo).length; }catch(e){}
     if(r.entregada){
       st.entregadas++;
@@ -28636,7 +28767,8 @@ function segIndCard(st, sel){
     <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:var(--dim);margin-bottom:12px">
       <span>${st.pendientes} pendiente${st.pendientes===1?'':'s'}</span>
       ${st.vencidas?`<span style="color:var(--red)">${st.vencidas} vencida${st.vencidas===1?'':'s'}</span>`:''}
-      ${st.devoluciones?`<span title="Veces que una entrega se regresó a proceso">↩ ${st.devoluciones} devuelta${st.devoluciones===1?'':'s'}</span>`:''}
+      ${st.devoluciones?`<span title="Veces que una entrega se regresó por corrección o ajustes">↩ ${st.devoluciones} devoluci${st.devoluciones===1?'ón':'ones'} por ajustes</span>`:''}
+      ${st.reaperturas?`<span title="Veces que una actividad entregada se reabrió para completar lo pendiente (no es devolución)">🔄 ${st.reaperturas} reapertura${st.reaperturas===1?'':'s'}</span>`:''}
       ${st.rechazos?`<span style="color:var(--red)" title="Reportes que la coordinación rechazó o corrigió por no ser ciertos">⛔ ${st.rechazos} reporte${st.rechazos===1?'':'s'} rechazado${st.rechazos===1?'':'s'}</span>`:''}
       ${st.sinDato?`<span>${st.sinDato} sin fecha</span>`:''}
     </div>
@@ -28659,18 +28791,19 @@ function segIndDetalle(st){
   const th = (t,al)=>`<th style="text-align:${al||'left'};padding:7px 8px;font-size:10px;color:var(--dim);font-weight:500;text-transform:uppercase;letter-spacing:.04em">${t}</th>`;
   const tr = r=>`<tr style="border-bottom:0.5px solid var(--border)">
     <td style="padding:8px"><div style="font-weight:500;color:var(--text)">${segIndEsc(r.a.folio||r.a.actividad||'—')}</div><div style="font-size:10.5px;color:var(--dim)">${segIndEsc([r.a.proyecto, r.a.tipo].filter(Boolean).join(' · '))}</div>${segIndReabLinea(r)}</td>
-    <td style="padding:8px;color:var(--dim);white-space:nowrap">${segIndEsc(r.a.estatus||'')}</td>
+    <td style="padding:8px;color:var(--dim);white-space:nowrap">${segIndEsc(paEstLabel(r.a.estatus||''))}</td>
     <td style="padding:8px;white-space:nowrap;color:var(--text)" title="${segIndEsc(r.origen)}">${segIndFmt(r.meta)}${r.origen.startsWith('Sin cron')?' <span style="color:var(--dim);font-size:10px">*</span>':''}</td>
     ${esAdm?`<td style="padding:8px;white-space:nowrap;color:var(--dim)">${segIndFmt(r.a.fechaTermino)}</td>`:''}
     <td style="padding:8px;white-space:nowrap;color:var(--text)">${r.entregada?segIndFmt(r.entrega):'—'}</td>
     <td style="padding:8px">${segIndChip(r)}</td>
-    <td style="padding:8px;text-align:center;color:${r.a.devoluciones?'var(--amber)':'var(--dim)'}" title="Veces regresada a proceso">${r.a.devoluciones?('↩ '+r.a.devoluciones):'—'}</td>
+    <td style="padding:8px;text-align:center;color:${r.a.devoluciones?'var(--amber)':'var(--dim)'}" title="Veces regresada por corrección o ajustes">${r.a.devoluciones?('↩ '+r.a.devoluciones):'—'}</td>
+    <td style="padding:8px;text-align:center;color:${paReaperturasN(r.a)?'var(--accent)':'var(--dim)'}" title="Veces reabierta para completar lo pendiente (no es devolución)">${paReaperturasN(r.a)?('🔄 '+paReaperturasN(r.a)):'—'}</td>
   </tr>`;
-  const sec = (t,arr)=> arr.length ? `<tr><td colspan="${esAdm?7:6}" style="padding:10px 8px 4px;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)">${t} (${arr.length})</td></tr>`+arr.map(tr).join('') : '';
+  const sec = (t,arr)=> arr.length ? `<tr><td colspan="${esAdm?8:7}" style="padding:10px 8px 4px;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)">${t} (${arr.length})</td></tr>`+arr.map(tr).join('') : '';
   return `<div class="panel" style="padding:14px 16px;margin-top:16px;overflow-x:auto">
     <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:2px">Detalle · ${segIndEsc(segIndCorto(st.nombre))}</div>
     <div style="font-size:11px;color:var(--dim);margin-bottom:10px">Meta = fecha pronóstico. <span style="color:var(--dim)">*</span> Sin cronograma: se usa la fecha límite menos 1 día hábil.</div>
-    <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>${th('Actividad')}${th('Estatus')}${th('Meta (pronóstico)')}${esAdm?th('F. límite'):''}${th('Entrega')}${th('Resultado')}${th('Devol.','center')}</tr></thead>
+    <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>${th('Actividad')}${th('Estatus')}${th('Meta (pronóstico)')}${esAdm?th('F. límite'):''}${th('Entrega')}${th('Resultado')}${th('Devol. (ajustes)','center')}${th('Reaper.','center')}</tr></thead>
     <tbody>${sec('Pendientes',pend)}${sec('Entregadas',ent)}</tbody></table></div>`;
 }
 function renderSegInd(){
@@ -28698,7 +28831,7 @@ function renderSegInd(){
   if(!stats.length){
     host.innerHTML = `<div class="empty" style="padding:40px;text-align:center;color:var(--dim)">Sin actividades para mostrar en este periodo.</div>`; return;
   }
-  const T = stats.reduce((t,s)=>{ t.total+=s.total; t.ent+=s.entregadas; t.ok+=s.aTiempo; t.late+=s.retraso; t.pend+=s.pendientes; t.venc+=s.vencidas; t.dev+=s.devoluciones; return t; },{total:0,ent:0,ok:0,late:0,pend:0,venc:0,dev:0});
+  const T = stats.reduce((t,s)=>{ t.total+=s.total; t.ent+=s.entregadas; t.ok+=s.aTiempo; t.late+=s.retraso; t.pend+=s.pendientes; t.venc+=s.vencidas; t.dev+=s.devoluciones; t.reab+=s.reaperturas; return t; },{total:0,ent:0,ok:0,late:0,pend:0,venc:0,dev:0,reab:0});
   const med = T.ok+T.late;
   const pOk = med ? Math.round(T.ok/med*100) : null;
   let html = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px">
@@ -28707,7 +28840,8 @@ function renderSegInd(){
     ${segIndKpi('Entregas en tiempo', pOk===null?'—':pOk+'%', T.ok+' de '+med+' con fecha', segIndColorPct(pOk))}
     ${segIndKpi('Entregas con retraso', pOk===null?'—':(100-pOk)+'%', T.late+' de '+med+' con fecha', T.late?'var(--red)':'var(--dim)')}
     ${segIndKpi('Pendientes vencidas', T.venc, T.pend+' pendientes en total', T.venc?'var(--red)':'var(--green)')}
-    ${segIndKpi('Devueltas a proceso', T.dev, 'modificaciones tras entregar', T.dev?'var(--amber)':'var(--dim)')}
+    ${segIndKpi('Devoluciones por ajustes', T.dev, 'correcciones tras entregar', T.dev?'var(--amber)':'var(--dim)')}
+    ${segIndKpi('Reaperturas', T.reab, 'para completar pendiente', T.reab?'var(--accent)':'var(--dim)')}
   </div>`;
   if(esProy){
     html += segIndCard(stats[0], false).replace('onclick="','data-x="').replace('cursor:pointer;','');
@@ -28750,7 +28884,7 @@ async function paRefreshFromSupabase(){
     if(acts){
       PA_ITEMS = acts.map(a=>({
         id:a.id, tipo:a.tipo||'Proyecto', proyecto:a.proyecto||'',
-        folio:a.folio||'', actividad:a.actividad||'',
+        folio:a.folio||'', identificador:a.identificador||'', actividad:a.actividad||'',
         responsable:a.responsable||'', propietario:a.propietario||'',
         km:a.km||'', estatus:a.estatus||'Sin iniciar',
         notas:a.notas||'', enlace:a.enlace||'',
@@ -28972,7 +29106,7 @@ function renderSegPendientes(){
           const cfg = (typeof PA_STATUS_CFG!=='undefined' && PA_STATUS_CFG[e]) ? PA_STATUS_CFG[e] : {dot:'var(--dim)'};
           return `<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)">
             <span style="width:8px;height:8px;border-radius:50%;background:${cfg.dot};display:inline-block;flex-shrink:0"></span>
-            <span style="flex:1">${e}</span><span style="font-weight:600;color:var(--text)">${counts[e]||0}</span>
+            <span style="flex:1">${paEstLabel(e)}</span><span style="font-weight:600;color:var(--text)">${counts[e]||0}</span>
           </div>`;
         }).join('')}
       </div>
@@ -29020,7 +29154,7 @@ function renderSegPendientes(){
           <div style="font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.proyecto||''}</div>
         </div>
         ${_pill}
-        <span class="badge ${cfg.cls}" style="font-size:9px;flex-shrink:0;white-space:nowrap">${a.estatus||'Sin iniciar'}</span>
+        <span class="badge ${cfg.cls}" style="font-size:9px;flex-shrink:0;white-space:nowrap">${paEstLabel(a.estatus||'Sin iniciar')}</span>
         ${pausaBadgePend}
         <div style="font-size:11px;color:${fechaColor};font-weight:500;white-space:nowrap;flex-shrink:0;min-width:100px;text-align:right">${fechaTxt}</div>
       </div>${cronoHoyHTML(a, _rHoy[a.id], _g)}</div>`};
@@ -30059,7 +30193,7 @@ async function supaLoadAll(){
       PA_ITEMS = []; // limpiar antes de cargar
       PA_ITEMS = acts.map(a=>({
         id:a.id, tipo:a.tipo||'Proyecto', proyecto:a.proyecto||'',
-        folio:a.folio||'', actividad:a.actividad||'',
+        folio:a.folio||'', identificador:a.identificador||'', actividad:a.actividad||'',
         responsable:a.responsable||'', propietario:a.propietario||'',
         km:a.km||'', estatus:a.estatus||'Sin iniciar',
         notas:a.notas||'', enlace:a.enlace||'',
@@ -30630,7 +30764,7 @@ async function supaSyncActividad(a){
   // Columnas opcionales (se agregan con los SQL de Seguimiento individual / motivo de pausa). Si alguna
   // todavía no existe en Supabase, se omite solo esa y el guardado sigue funcionando.
   window._supaColsFaltan = window._supaColsFaltan || {};
-  const _opt = {fecha_entrega_proy:a.fechaEntregaProy||null, devoluciones:a.devoluciones||0, pausa_motivo:a.pausaMotivo||null, pausa_prioridad:a.pausaPrioridad||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadas_extra:a.jornadasExtra||null};
+  const _opt = {fecha_entrega_proy:a.fechaEntregaProy||null, devoluciones:a.devoluciones||0, pausa_motivo:a.pausaMotivo||null, pausa_prioridad:a.pausaPrioridad||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadas_extra:a.jornadasExtra||null, identificador:a.identificador||null};
   Object.keys(_opt).forEach(k=>{ if(!window._supaColsFaltan[k]) payload[k] = _opt[k]; });
   try{
     let {error} = await _supa.from('actividades').upsert(payload, {onConflict:'id'});
