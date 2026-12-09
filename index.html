@@ -9494,6 +9494,11 @@ function planOpen() {
 // ── Actividades canceladas: se dejan marcadas en el plan y en el corte de la semana en que se cancelaron ──
 function planCancelFecha(a){ return (a && a.cancelacion && a.cancelacion.fecha) ? String(a.cancelacion.fecha).slice(0,10) : ''; }
 function planCancelDM(ds){ ds=String(ds||''); return ds? ds.slice(8,10)+'/'+ds.slice(5,7) : ''; }
+// Folio maestro + identificador de la asignación (para celdas de tablas del plan)
+function planFolioHTML(a){
+  const id = String(a&&a.identificador||'').trim();
+  return planCancelEsc((a&&a.folio)||'--') + (id ? '<br><span style="font-family:inherit;font-size:7.5px;color:#475569">&#127991; '+planCancelEsc(id)+'</span>' : '');
+}
 function planCancelEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 // Semana = arreglo de fechas lunes-viernes del plan; cuenta la cancelación hecha de lunes a domingo de esa semana
 function planCancelRango(week){
@@ -9716,15 +9721,19 @@ function planBuildHTML() {
         _canc.forEach(function(a){
           h += '<div title="'+planCancelEsc(planCancelDetalle(a))+'" style="padding:3px 5px;background:rgba(226,75,74,.22);border-left:3px solid #e24b4a;margin-bottom:2px">'
             + '<div style="font-size:8px;font-weight:800;color:#ff6b6b">🚫 CANCELADA</div>'
-            + '<div style="font-size:8px;color:#ff8a8a;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.folio||a.actividad||'')+'</div>'
-            + (a.actividad&&a.folio?'<div style="font-size:8px;color:#ff8a8a;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.actividad)+'</div>':'')
+            + (a.proyecto?'<div style="font-size:9px;font-weight:700;color:#ff8a8a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.proyecto)+'</div>':'')
+            + (a.folio?'<div style="font-size:8px;color:#ff8a8a;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.folio)+'</div>':'')
+            + (a.identificador?'<div style="font-size:8px;color:#ff8a8a;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">&#127991; '+planCancelEsc(a.identificador)+'</div>':'')
+            + (a.actividad?'<div style="font-size:8px;color:#ff8a8a;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.actividad)+'</div>':'')
             + '</div>';
         });
         _paus.forEach(function(a){
           h += '<div title="'+planCancelEsc(planPausaDetalle(a))+'" style="padding:3px 5px;background:rgba(245,166,35,.22);border-left:3px solid #f5a623;margin-bottom:2px">'
             + '<div style="font-size:8px;font-weight:800;color:#f5a623">⏸ EN PAUSA</div>'
-            + '<div style="font-size:8px;color:#f5b85a;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.folio||a.actividad||'')+'</div>'
-            + (a.actividad&&a.folio?'<div style="font-size:8px;color:#f5b85a;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.actividad)+'</div>':'')
+            + (a.proyecto?'<div style="font-size:9px;font-weight:700;color:#f5b85a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.proyecto)+'</div>':'')
+            + (a.folio?'<div style="font-size:8px;color:#f5b85a;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.folio)+'</div>':'')
+            + (a.identificador?'<div style="font-size:8px;color:#f5b85a;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">&#127991; '+planCancelEsc(a.identificador)+'</div>':'')
+            + (a.actividad?'<div style="font-size:8px;color:#f5b85a;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+planCancelEsc(a.actividad)+'</div>':'')
             + '</div>';
         });
         dayActs.forEach(function(a) {
@@ -9733,7 +9742,7 @@ function planBuildHTML() {
           var bg = isProg ? 'rgba(42,120,214,.2)' : isVenc ? 'rgba(226,75,74,.15)' : 'rgba(255,255,255,.06)';
           var tc = isProg ? '#7ab8f5' : isVenc ? '#ff6b6b' : 'var(--dim)';
           var isConect = a.tipo==='Conectividad (Bobinas)';
-          var tipTxt = [(a.proyecto||''),(isConect&&a.numBobina?'#'+a.numBobina:''),(a.folio||''),(a.actividad||'')].filter(Boolean).join(' · ');
+          var tipTxt = [(a.proyecto||''),(isConect&&a.numBobina?'#'+a.numBobina:''),(a.folio?'Folio maestro '+a.folio:''),(a.identificador?'Identificador '+a.identificador:''),(a.actividad||'')].filter(Boolean).join(' · ');
           var wrapStyle = isOnly
             ? 'position:absolute;inset:0;padding:5px 6px;background:'+bg+';display:flex;flex-direction:column;justify-content:center;gap:1px'
             : 'padding:3px 5px;background:'+bg+';margin-bottom:2px;border-radius:0';
@@ -9741,6 +9750,7 @@ function planBuildHTML() {
           if(a.proyecto) h += '<div style="font-size:9px;font-weight:700;color:'+tc+';overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+a.proyecto+'</div>';
           if(isConect&&a.numBobina) h += '<div style="font-size:8px;color:'+tc+';opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace">Bna #'+a.numBobina+'</div>';
           if(a.folio)    h += '<div style="font-size:8px;color:'+tc+';opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace">'+a.folio+'</div>';
+          if(a.identificador) h += '<div style="font-size:8px;color:'+tc+';opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">&#127991; '+planCancelEsc(a.identificador)+'</div>';
           if(a.actividad)h += '<div style="font-size:8px;color:'+tc+';opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+a.actividad+'</div>';
           h += '</div>';
         });
@@ -9760,7 +9770,7 @@ function planBuildHTML() {
       h += '<div style="margin:6px 0 4px;padding:8px 10px;border-radius:8px;background:rgba(226,75,74,.1);border:0.5px solid rgba(226,75,74,.4)">';
       h += '<div style="font-size:10px;font-weight:700;color:#ff6b6b;margin-bottom:4px">🚫 Canceladas esta semana ('+_cw.length+')</div>';
       _cw.forEach(function(a){
-        h += '<div style="font-size:10px;color:var(--text);line-height:1.55"><b style="font-family:monospace">'+planCancelEsc(a.folio||'—')+'</b> · '+planCancelEsc(a.actividad||'')+(a.proyecto?' · '+planCancelEsc(a.proyecto):'')+' · <b>'+planCancelEsc((a.responsable||'').split(' ').slice(0,2).join(' '))+'</b> — <span style="color:var(--dim)">'+planCancelDetalle(a)+'</span></div>';
+        h += '<div style="font-size:10px;color:var(--text);line-height:1.55"><b style="font-family:monospace">'+planCancelEsc(a.folio||'—')+'</b>'+(a.identificador?' <span style="opacity:.85">&#127991; '+planCancelEsc(a.identificador)+'</span>':'')+' · '+planCancelEsc(a.actividad||'')+(a.proyecto?' · '+planCancelEsc(a.proyecto):'')+' · <b>'+planCancelEsc((a.responsable||'').split(' ').slice(0,2).join(' '))+'</b> — <span style="color:var(--dim)">'+planCancelDetalle(a)+'</span></div>';
       });
       h += '</div>';
     }
@@ -10116,7 +10126,7 @@ function planCorteSeccion(weeks, C){
     var evalHasta = wE<corteReal?wE:corteReal;
     h+='<div class="whdr">Semana '+(wi+1)+' - '+C.fWk(week)+' &middot; Corte al viernes '+fd(wE)
       +'<span style="float:right;font-weight:400;opacity:.9">'+(weekEval?'Evaluado al '+fd(evalHasta)+(evalHasta<wE?' (último día medido; la semana sigue en curso)':''):'Semana por venir: solo meta del plan')+'</span></div>';
-    h+='<table class="lst"><thead><tr><th>Proyectista</th><th>Actividad / Subtareas</th><th>Proyecto / Tipo &middot; Plan</th><th>Folio</th>';
+    h+='<table class="lst"><thead><tr><th>Proyectista</th><th>Actividad / Subtareas</th><th>Proyecto / Tipo &middot; Plan</th><th>Folio maestro / Identificador</th>';
     dias.forEach(function(ds,i){h+='<th class="dc">'+dn[i]+' '+fd(ds)+'</th>';});
     h+='<th class="dc">Meta al viernes</th><th class="dc">Real</th><th class="dc">%</th><th>Estado</th></tr></thead>';
     planMiembros().forEach(function(member){
@@ -10139,7 +10149,7 @@ function planCorteSeccion(weeks, C){
             h+='<tbody><tr><td style="white-space:nowrap"><span class="av" style="background:'+C.gc(member)+'">'+C.gi(member)+'</span>'+member.split(' ').slice(0,2).join(' ')+'</td>';
             h+='<td><b>'+esc(a.actividad||'--')+'</b></td>';
             h+='<td><b>'+esc(a.proyecto||'--')+'</b><br><b style="font-size:9px;color:#374151">'+esc(a.tipo||'--')+'</b>'+(isConS&&a.numBobina?' &nbsp;Bna #'+esc(a.numBobina):'')+'</td>';
-            h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+esc(a.folio||'--')+'</td>';
+            h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+planFolioHTML(a)+'</td>';
             h+='<td colspan="5" style="font-size:8.5px;color:#374151"><b>Planificada sin desglose</b> &middot; Inicio: <b>'+fd(a.fechaAsig)+'</b>'+(a.fechaTermino?' &middot; Entrega interna: <b>'+fd(a.fechaTermino)+'</b> &middot; Subida oficial: <b style="color:#9a3412">'+fd(cronoFechaOficial(a.fechaTermino))+'</b>':'')+' &middot; <b>'+esc(a.estatus||'')+'</b></td>';
             h+='<td></td><td></td><td class="dc">&mdash;</td><td><span class="stchip st-nuevo">Programada</span></td></tr></tbody>';
             return;
@@ -10163,7 +10173,7 @@ function planCorteSeccion(weeks, C){
             h+='<td><b>'+esc(a.actividad||'--')+'</b></td>';
             var isConP=(a.tipo==='Conectividad (Bobinas)'||a.tipo==='Planos de Conectividad');
             h+='<td><b>'+esc(a.proyecto||'--')+'</b><br><b style="font-size:9px;color:#374151">'+esc(a.tipo||'--')+'</b>'+(isConP&&a.numBobina?' &nbsp;Bna #'+esc(a.numBobina):'')+'</td>';
-            h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+esc(a.folio||'--')+'</td>';
+            h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+planFolioHTML(a)+'</td>';
             h+='<td colspan="5" style="font-size:8.5px;color:#374151"><b style="color:#92400e">En pausa</b> &middot; Inicio programado: <b>'+fd(iniProg)+'</b> &middot; Fin programado: <b>'+fd(plan.fin)+'</b> &middot; <i>no se espera avance esta semana; las subtareas no se desglosan</i></td>';
             h+='<td></td><td></td><td class="dc">&mdash;</td><td><span class="stchip st-val">En pausa</span></td></tr>';
             h+=planNotasFilas(a,crItem,12,fd);
@@ -10193,7 +10203,7 @@ function planCorteSeccion(weeks, C){
         h+='<td><b>'+esc(a.actividad||'--')+'</b></td>';
         var isCon=(a.tipo==='Conectividad (Bobinas)'||a.tipo==='Planos de Conectividad');
         h+='<td><b>'+esc(a.proyecto||'--')+'</b><br><b style="font-size:9px;color:#374151">'+esc(a.tipo||'--')+'</b>'+(isCon&&a.numBobina?' &nbsp;Bna #'+esc(a.numBobina):'')+'</td>';
-        h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+esc(a.folio||'--')+'</td>';
+        h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+planFolioHTML(a)+'</td>';
         h+='<td colspan="5" style="font-size:8.5px;color:#374151">'+(entr?'Entregada: <b>'+fd(entr)+'</b>':'Pron&oacute;stico completo: <b>'+fd(plan.fin)+'</b>')+(a.fechaTermino?' &middot; Entrega interna: <b>'+fd(a.fechaTermino)+'</b> &middot; Subida oficial: <b style="color:#9a3412">'+fd(cronoFechaOficial(a.fechaTermino))+'</b>':'')+' &middot; <b>'+esc(a.estatus||'')+'</b>'+(cierra?' &middot; <b style="color:#166534">cierra esta semana</b>':' &middot; <b style="color:#3730a3">contin&uacute;a despu&eacute;s del viernes</b>')+'</td>';
         h+='<td></td><td></td>';
         h+='<td class="dc" style="font-weight:700;color:'+colDe(estAct)+'">'+(weekEval&&!prov&&cump.pct!==null?Math.round(cump.pct*100)+'%':'&mdash;')+'</td>';
@@ -10263,7 +10273,7 @@ function planCorteSeccion(weeks, C){
       h+='<tbody><tr style="background:#fef2f2"><td style="white-space:nowrap"><span class="av" style="background:'+C.gc(a.responsable)+'">'+C.gi(a.responsable)+'</span>'+esc((a.responsable||'').split(' ').slice(0,2).join(' '))+'</td>';
       h+='<td><b>'+esc(a.actividad||'--')+'</b></td>';
       h+='<td><b>'+esc(a.proyecto||'--')+'</b><br><b style="font-size:9px;color:#374151">'+esc(a.tipo||'--')+'</b>'+(isConC&&a.numBobina?' &nbsp;Bna #'+esc(a.numBobina):'')+'</td>';
-      h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+esc(a.folio||'--')+'</td>';
+      h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+planFolioHTML(a)+'</td>';
       h+='<td colspan="5" style="font-size:8.5px;color:#7f1d1d">'+planCancelDetalle(a)+(avC!=null?' &middot; Avance al cancelar: <b>'+fq(avC)+'%</b>':'')+' &middot; <i>no se califica ni cuenta como atraso</i></td>';
       h+='<td></td><td></td><td class="dc">&mdash;</td><td><span class="stchip st-late">Cancelada</span></td></tr></tbody>';
     });
@@ -10274,7 +10284,7 @@ function planCorteSeccion(weeks, C){
   if(ids.length){
     h+='<div class="sec" style="margin-top:14px">No evaluables en este corte</div>';
     h+='<div class="cmeta">Actividades abiertas del periodo que se reportan por porcentaje o cuyo plan no se puede calcular: no hay un rendimiento diario contra el cual compararlas. Se listan para que no se pierdan de vista. Las actividades cuyas subtareas a&uacute;n no se confirman aparecen en el plan con su programaci&oacute;n, y las que a&uacute;n no tienen subtareas, como planificadas sin desglose.</div>';
-    h+='<table class="lst"><thead><tr><th>Proyectista</th><th>Actividad</th><th>Proyecto / Tipo</th><th>Folio</th><th>Entrega interna / oficial</th><th>Avance reportado</th><th>Motivo</th></tr></thead><tbody>';
+    h+='<table class="lst"><thead><tr><th>Proyectista</th><th>Actividad</th><th>Proyecto / Tipo</th><th>Folio maestro / Identificador</th><th>Entrega interna / oficial</th><th>Avance reportado</th><th>Motivo</th></tr></thead><tbody>';
     ids.forEach(function(id){
       var a=noEval[id].a, crItem=noEval[id].crItem;
       var subs=(crItem&&crItem.subtareas)||[];
@@ -10288,7 +10298,7 @@ function planCorteSeccion(weeks, C){
       else { motivo='Sin subtareas medibles'; avance=fq(cronoAvance(subs))+'%'; }
       h+='<tr><td style="white-space:nowrap"><span class="av" style="background:'+C.gc(a.responsable)+'">'+C.gi(a.responsable)+'</span>'+esc((a.responsable||'').split(' ').slice(0,2).join(' '))+'</td>';
       h+='<td><b>'+esc(a.actividad||'--')+'</b></td><td><b>'+esc(a.proyecto||'--')+'</b><br><b style="font-size:9px;color:#374151">'+esc(a.tipo||'--')+'</b></td>';
-      h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+esc(a.folio||'--')+'</td><td style="white-space:nowrap">'+fd(a.fechaTermino)+(a.fechaTermino?'<br><span style="font-size:7.5px;color:#9a3412">oficial '+fd(cronoFechaOficial(a.fechaTermino))+'</span>':'')+'</td><td>'+avance+'</td><td>'+esc(motivo)+'</td></tr>';
+      h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+planFolioHTML(a)+'</td><td style="white-space:nowrap">'+fd(a.fechaTermino)+(a.fechaTermino?'<br><span style="font-size:7.5px;color:#9a3412">oficial '+fd(cronoFechaOficial(a.fechaTermino))+'</span>':'')+'</td><td>'+avance+'</td><td>'+esc(motivo)+'</td></tr>';
     });
     h+='</tbody></table>';
   }
@@ -10457,10 +10467,10 @@ function planExportPDF(detallado) {
           h+='<div class="chip" style="background:#cffafe;border-left:3px solid #0e7490;color:#155e75"><div class="chip-body"><b>VISITA'+(v.fr<1?' &frac12;':'')+'</b>'+(v.proyecto?'<span class="sec-line"><b>'+planCancelEsc(v.proyecto)+'</b></span>':'')+(v.lugar?'<span class="sec-line">'+planCancelEsc(v.lugar)+'</span>':'')+'</div></div>';
         });
         _cancP.forEach(function(a){
-          h+='<div class="chip" style="background:#fee2e2;border-left:3px solid #b91c1c;color:#991b1b"><div class="chip-body"><b>CANCELADA</b>'+(a.folio?'<span class="sec-line" style="font-family:monospace">'+planCancelEsc(a.folio)+'</span>':'')+(a.actividad?'<span class="sec-line">'+planCancelEsc(a.actividad)+'</span>':'')+'</div></div>';
+          h+='<div class="chip" style="background:#fee2e2;border-left:3px solid #b91c1c;color:#991b1b"><div class="chip-body"><b>CANCELADA</b>'+(a.proyecto?'<span class="sec-line"><b>'+planCancelEsc(a.proyecto)+'</b></span>':'')+(a.folio?'<span class="sec-line" style="font-family:monospace">'+planCancelEsc(a.folio)+'</span>':'')+(a.identificador?'<span class="sec-line">&#127991; '+planCancelEsc(a.identificador)+'</span>':'')+(a.actividad?'<span class="sec-line">'+planCancelEsc(a.actividad)+'</span>':'')+'</div></div>';
         });
         _pauP.forEach(function(a){
-          h+='<div class="chip" style="background:#fef3c7;border-left:3px solid #d97706;color:#92400e" title="'+planCancelEsc(planPausaDetalle(a))+'"><div class="chip-body"><b>EN PAUSA</b>'+(a.folio?'<span class="sec-line" style="font-family:monospace">'+planCancelEsc(a.folio)+'</span>':'')+(a.actividad?'<span class="sec-line">'+planCancelEsc(a.actividad)+'</span>':'')+'</div></div>';
+          h+='<div class="chip" style="background:#fef3c7;border-left:3px solid #d97706;color:#92400e" title="'+planCancelEsc(planPausaDetalle(a))+'"><div class="chip-body"><b>EN PAUSA</b>'+(a.proyecto?'<span class="sec-line"><b>'+planCancelEsc(a.proyecto)+'</b></span>':'')+(a.folio?'<span class="sec-line" style="font-family:monospace">'+planCancelEsc(a.folio)+'</span>':'')+(a.identificador?'<span class="sec-line">&#127991; '+planCancelEsc(a.identificador)+'</span>':'')+(a.actividad?'<span class="sec-line">'+planCancelEsc(a.actividad)+'</span>':'')+'</div></div>';
         });
         acts.forEach(function(a){
           var isProg=a.estatus==='En progreso';
@@ -10473,6 +10483,7 @@ function planExportPDF(detallado) {
           var isConPDF=(a.tipo==='Conectividad (Bobinas)'||a.tipo==='Planos de Conectividad');
           if(isConPDF&&a.numBobina) h+='<span class="sec-line"><b>Bna #'+a.numBobina+'</b></span>';
           if(a.folio) h+='<span class="sec-line" style="font-family:monospace">'+a.folio+'</span>';
+          if(a.identificador) h+='<span class="sec-line">&#127991; '+planCancelEsc(a.identificador)+'</span>';
           if(a.actividad) h+='<span class="sec-line">'+a.actividad+'</span>';
           h+='</div>';
           h+='</div>';
@@ -10492,7 +10503,7 @@ function planExportPDF(detallado) {
   else weeks.forEach(function(week,wi){
     var wS=week[0].toISOString().slice(0,10),wE=week[4].toISOString().slice(0,10);
     h+='<div class="whdr">Semana '+(wi+1)+' - '+fWk(week)+'</div>';
-    h+='<table class="lst"><thead><tr><th>Proyectista</th><th>'+(detallado?'Actividad / Subtareas':'Actividad')+'</th><th>'+(detallado?'Proyecto / Tipo &middot; Avance':'Proyecto / Tipo')+'</th><th>Folio</th><th>Inicio</th><th>Termino interno &middot; oficial</th><th>Estatus</th></tr></thead>';
+    h+='<table class="lst"><thead><tr><th>Proyectista</th><th>'+(detallado?'Actividad / Subtareas':'Actividad')+'</th><th>'+(detallado?'Proyecto / Tipo &middot; Avance':'Proyecto / Tipo')+'</th><th>Folio maestro / Identificador</th><th>Inicio</th><th>Termino interno &middot; oficial</th><th>Estatus</th></tr></thead>';
     planMiembros().forEach(function(member){
       var acts=planOrdenarActs(PA_ITEMS.filter(function(a){if(a.responsable!==member||!a.fechaAsig) return false;if(a.estatus==='Cancelada'){var _cf=planCancelFecha(a),_rg=planCancelRango(week);return !!_cf&&_cf>=_rg[0]&&_cf<=_rg[1];}if(a.estatus==='En pausa'&&String(a.pausaInicio||a.fechaAsig).slice(0,10)<=wE) return true;return a.fechaAsig<=wE&&(a.fechaTermino||a.fechaAsig)>=wS;}));
       acts.forEach(function(a){
@@ -10509,7 +10520,7 @@ function planExportPDF(detallado) {
         h+='<td><b>'+(a.actividad||'--')+'</b>'+((detallado&&!subs.length)?'<br><span style="font-size:8px;color:#9ca3af;font-style:italic">Sin subtareas definidas</span>':'')+'</td>';
         var isConLst=(a.tipo==='Conectividad (Bobinas)'||a.tipo==='Planos de Conectividad');
         h+='<td><b>'+(a.proyecto||'--')+'</b><br><b style="font-size:9px;color:#374151">'+(a.tipo||'--')+'</b>'+(isConLst&&a.numBobina?' &nbsp;Bna #'+a.numBobina:'')+'</td>';
-        h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+(a.folio||'--')+'</td>';
+        h+='<td style="font-family:monospace;font-size:8px;color:#1a4fa0">'+planFolioHTML(a)+'</td>';
         h+='<td style="white-space:nowrap">'+fd(a.fechaAsig)+'</td>';
         h+='<td style="white-space:nowrap">'+fd(a.fechaTermino)+(a.fechaTermino?'<br><span style="font-size:7.5px;color:#9a3412">oficial '+fd(cronoFechaOficial(a.fechaTermino))+'</span>':'')+'</td>';
         h+='<td style="color:'+ec+';font-weight:600">'+paEstLabel(a.estatus)+(a.estatus==='Cancelada'?'<br><span style="font-size:7.5px;font-weight:500">'+planCancelDetalle(a)+'</span>':'')+'</td></tr>';
@@ -20187,13 +20198,13 @@ function pdmRenderSemana(name){
     const chips = o.items.slice(0,4).map(it=>{
       const a = it.a;
       const lbl = a.folio || a.actividad || a.proyecto || '—';
-      const tip = [a.proyecto, a.folio, a.actividad, it.vencida?'VENCIDA · lo que falta, replaneado desde hoy':'', it.sinPlan?'sin desglose de subtareas':'~'+(Math.round(it.jor*100)/100)+' jornada'].filter(Boolean).join(' · ');
+      const tip = [a.proyecto, a.folio?'Folio maestro '+a.folio:'', a.identificador?'Identificador '+a.identificador:'', a.actividad, it.vencida?'VENCIDA · lo que falta, replaneado desde hoy':'', it.sinPlan?'sin desglose de subtareas':'~'+(Math.round(it.jor*100)/100)+' jornada'].filter(Boolean).join(' · ');
       return `<div title="${esc(tip)}" style="display:flex;align-items:center;gap:4px;margin-top:3px;font-size:9.5px;color:var(--text);overflow:hidden"><span style="width:7px;height:7px;border-radius:2px;background:${colorProy(a.proyecto)};flex-shrink:0"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lbl)}</span></div>`;
     }).join('');
     const chipsEnt = (o.entregas||[]).slice(0, Math.max(0,4-o.items.length)).map(it=>{
       const a = it.a;
       const lbl = a.folio || a.actividad || a.proyecto || '—';
-      const tip = [a.proyecto, a.folio, a.actividad, it.fin?'día de entrega interna (sin carga planeada)':'dentro del plazo (sin carga planeada)'].filter(Boolean).join(' · ');
+      const tip = [a.proyecto, a.folio?'Folio maestro '+a.folio:'', a.identificador?'Identificador '+a.identificador:'', a.actividad, it.fin?'día de entrega interna (sin carga planeada)':'dentro del plazo (sin carga planeada)'].filter(Boolean).join(' · ');
       return `<div title="${esc(tip)}" style="display:flex;align-items:center;gap:4px;margin-top:3px;font-size:9.5px;color:var(--dim);overflow:hidden"><span style="width:7px;height:7px;border-radius:2px;border:1.5px solid ${colorProy(a.proyecto)};flex-shrink:0;box-sizing:border-box"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lbl)}</span><span style="font-size:8.5px;flex-shrink:0;font-style:italic">${it.fin?'· entrega':'· en plazo'}</span></div>`;
     }).join('');
     const mas = o.items.length>4 ? `<div style="font-size:9px;color:var(--dim);margin-top:3px">+${o.items.length-4} más</div>` : '';
@@ -20294,12 +20305,11 @@ function pdmOpen(name){
 
     return `<div class="pdm-act-card" id="pdm-card-${a.id}" style="${overdue?'border-color:rgba(255,92,92,.3);background:rgba(255,92,92,.04)':''}">
       <div style="flex:1">
+        ${(a.proyecto||a.folio||a.identificador)?`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:10px;margin-bottom:3px">${a.proyecto?`<b style="color:var(--text)" title="Proyecto">${planCancelEsc(a.proyecto)}</b>`:''}${a.folio?`<span title="Folio maestro" style="font-family:var(--mono);color:var(--accent);font-size:9.5px">${planCancelEsc(a.folio)}</span>`:''}${a.identificador?`<span title="Identificador de la asignación" style="border:1px solid var(--border);border-radius:10px;padding:0 7px;color:var(--muted)">🏷 ${planCancelEsc(a.identificador)}</span>`:''}</div>`:''}
         <div class="pdm-act-title">${a.actividad||'—'}${overdue?' <span style="color:var(--red);font-size:10px">● Vencida</span>':''}${cronoTieneExtra(a)?' <span title="Jornadas extra: '+cronoExtraTxt(a)+'" style="color:#b45309;font-size:10px">⏱ '+cronoExtraTxt(a)+'</span>':''}${a.estatus==='Cancelada'?' <span style="color:var(--red);font-size:10px">🚫 Cancelada'+(a.cancelacion&&a.cancelacion.motivo?' · '+String(a.cancelacion.motivo).replace(/[<>&]/g,'')+(a.cancelacion.fecha?' ('+a.cancelacion.fecha.slice(8,10)+'/'+a.cancelacion.fecha.slice(5,7)+')':''):'')+'</span>':''}</div>
         <div class="pdm-act-meta">
           <span style="display:inline-flex;align-items:center;gap:4px;font-weight:600;color:${tipoInfo.color}"><span style="width:6px;height:6px;border-radius:50%;background:${tipoInfo.color};display:inline-block"></span>${tipoInfo.lbl}</span>
           ${isConect&&a.numBobina?`<span style="font-weight:600;color:var(--text)">Bna #${a.numBobina}</span>`:''}
-          ${a.folio?`<span style="font-family:var(--mono);color:var(--accent);font-size:9px">${a.folio}</span>`:''}
-          ${a.proyecto?`<span>${a.proyecto}</span>`:''}
           ${a.fechaAsig?`<span>Asig: ${fmtD(a.fechaAsig)}</span>`:''}
           ${a.fechaTermino?`<span>Término: ${fmtD(a.fechaTermino)}</span>`:''}
         </div>
@@ -20516,9 +20526,9 @@ function pdmGeneratePDF(period){
         const planosTotal = (a.tipo==='Impresiones'&&a.juegos&&a.planosJuego) ? parseInt(a.juegos)*parseInt(a.planosJuego) : '';
         return `<tr style="border-bottom:1px solid #eef1f6;${i%2?'background:#fafbfd':''}${overdue?';background:#fff8f8':''}">
           <td style="padding:7px 8px;font-size:9px;color:#888;white-space:nowrap">${a.tipo==='Proyecto'?'Proyecto':a.tipo==='Impresiones'?'Impresiones':(a.tipo==='Planos de Conectividad'||a.tipo==='Conectividad (Bobinas)')?'Conectividad':'Trab. Op.'}</td>
-          <td style="padding:7px 8px;font-family:monospace;font-size:9px;color:#555;max-width:110px;word-break:break-all">${a.folio||'—'}${a.numBobina?' <b style="color:#7c3ac4">#'+a.numBobina+'</b>':''}</td>
+          <td style="padding:7px 8px;font-family:monospace;font-size:9px;color:#555;max-width:110px;word-break:break-all">${a.folio||'—'}${a.identificador?'<br><span style="font-family:sans-serif;font-size:8px;color:#475569">&#127991; '+String(a.identificador).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>':''}${a.numBobina?' <b style="color:#7c3ac4">#'+a.numBobina+'</b>':''}</td>
           <td style="padding:7px 8px;max-width:210px;font-size:10px">${a.actividad||'—'}${overdue?' <span style="color:#c0392b;font-size:9px">🚩 Vencida</span>':''}</td>
-          ${a.tipo==='Proyecto'?`<td style="padding:7px 8px;font-size:10px">${a.proyecto||'—'}</td>`:'<td style="padding:7px 8px;color:#bbb">—</td>'}
+          ${a.proyecto?`<td style="padding:7px 8px;font-size:10px">${a.proyecto}</td>`:'<td style="padding:7px 8px;color:#bbb">—</td>'}
           <td style="padding:7px 8px;white-space:nowrap;font-size:10px">${fmtS(a.fechaAsig)}</td>
           <td style="padding:7px 8px;white-space:nowrap;font-size:10px">${fmtS(a.fechaTermino)}</td>
           <td style="padding:7px 8px;text-align:center;font-size:10px;color:#666">${dEst??'—'}</td>
@@ -20536,7 +20546,7 @@ function pdmGeneratePDF(period){
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:10px">
         <thead><tr style="background:#f0f4fa">
-          ${['Tipo','Folio','Actividad','Proyecto','F.Asig.','F.Término','D.Est','D.Real','Juegos','T.Planos','Estatus','Notas']
+          ${['Tipo','Folio maestro / Identificador','Actividad','Proyecto','F.Asig.','F.Término','D.Est','D.Real','Juegos','T.Planos','Estatus','Notas']
             .map(h=>`<th style="padding:6px 8px;border-bottom:2px solid #e0e7f0;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#555;text-align:left;white-space:nowrap">${h}</th>`).join('')}
         </tr></thead>
         <tbody>${rows}</tbody>
@@ -22191,7 +22201,7 @@ function paExportPDF(){
       const dColor = dEst&&dReal ? (dReal<=dEst?'#1a7f4b':dReal<=dEst+1?'#7a5c00':'#c0392b') : '#666';
       return `<tr style="${i%2?'background:#fafbfd':''}">
         <td style="font-size:9px;color:#666">${a.tipo==='Proyecto'?'Proy':a.tipo==='Planos de Conectividad'?'Conect.':a.tipo==='Impresiones'?'Imp':'T.Op.'}</td>
-        <td style="font-family:monospace;font-size:9px;color:#555;max-width:100px;word-break:break-all">${a.folio||'—'}${a.numBobina?' <b style="color:#7c3ac4">#'+a.numBobina+'</b>':''}</td>
+        <td style="font-family:monospace;font-size:9px;color:#555;max-width:100px;word-break:break-all">${a.folio||'—'}${a.identificador?'<br><span style="font-family:sans-serif;font-size:8px;color:#475569">&#127991; '+String(a.identificador).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>':''}${a.numBobina?' <b style="color:#7c3ac4">#'+a.numBobina+'</b>':''}</td>
         <td style="max-width:200px">${a.actividad||'—'}</td>
         <td style="white-space:nowrap;font-size:10px">${(a.responsable||'—').split(' ').slice(0,2).join(' ')}</td>
         <td style="white-space:nowrap;font-size:10px">${fmtShort(a.fechaAsig)}</td>
@@ -22210,7 +22220,7 @@ function paExportPDF(){
       <table style="width:100%;border-collapse:collapse;font-size:10px">
         <thead><tr style="background:#f0f4fa">
           <th style="padding:6px 8px;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#555;border-bottom:2px solid #e0e7f0;width:40px">Tipo</th>
-          <th style="padding:6px 8px;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#555;border-bottom:2px solid #e0e7f0">Folio</th>
+          <th style="padding:6px 8px;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#555;border-bottom:2px solid #e0e7f0">Folio maestro / Identificador</th>
           <th style="padding:6px 8px;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#555;border-bottom:2px solid #e0e7f0">Actividad</th>
           <th style="padding:6px 8px;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#555;border-bottom:2px solid #e0e7f0">Responsable</th>
           <th style="padding:6px 8px;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#555;border-bottom:2px solid #e0e7f0">F.Asig.</th>
@@ -22236,7 +22246,7 @@ function paExportPDF(){
       <table style="width:100%;border-collapse:collapse;font-size:10px">
         <thead><tr style="background:#fff0f0">
           <th style="padding:6px 8px;border-bottom:2px solid #fcc;font-size:9px;font-weight:700;color:#8b0000;text-transform:uppercase">Tipo</th>
-          <th style="padding:6px 8px;border-bottom:2px solid #fcc;font-size:9px;font-weight:700;color:#8b0000;text-transform:uppercase">Folio</th>
+          <th style="padding:6px 8px;border-bottom:2px solid #fcc;font-size:9px;font-weight:700;color:#8b0000;text-transform:uppercase">Folio maestro / Identificador</th>
           <th style="padding:6px 8px;border-bottom:2px solid #fcc;font-size:9px;font-weight:700;color:#8b0000;text-transform:uppercase">Actividad</th>
           <th style="padding:6px 8px;border-bottom:2px solid #fcc;font-size:9px;font-weight:700;color:#8b0000;text-transform:uppercase">Responsable</th>
           <th style="padding:6px 8px;border-bottom:2px solid #fcc;font-size:9px;font-weight:700;color:#8b0000;text-transform:uppercase">F. Asignación</th>
@@ -22248,7 +22258,7 @@ function paExportPDF(){
             const diasAbierta = paWorkdays(a.fechaAsig, today);
             return `<tr style="${i%2?'background:#fffafa':'background:#fff8f8'}">
               <td style="padding:6px 8px;color:#666;font-size:9px">${a.tipo}</td>
-              <td style="padding:6px 8px;font-family:monospace;font-size:9px;color:#555">${a.folio||'—'}${a.numBobina?' <b style="color:#7c3ac4">#'+a.numBobina+'</b>':''}</td>
+              <td style="padding:6px 8px;font-family:monospace;font-size:9px;color:#555">${a.folio||'—'}${a.identificador?'<br><span style="font-family:sans-serif;font-size:8px;color:#475569">&#127991; '+String(a.identificador).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>':''}${a.numBobina?' <b style="color:#7c3ac4">#'+a.numBobina+'</b>':''}</td>
               <td style="padding:6px 8px;max-width:200px">${a.actividad||'—'}</td>
               <td style="padding:6px 8px;white-space:nowrap">${(a.responsable||'—').split(' ').slice(0,2).join(' ')}</td>
               <td style="padding:6px 8px;white-space:nowrap">${fmtShort(a.fechaAsig)}</td>
@@ -22270,7 +22280,7 @@ function paExportPDF(){
       <table style="width:100%;border-collapse:collapse;font-size:10px">
         <thead><tr style="background:#f0f4fa">
           <th style="padding:6px 8px;border-bottom:2px solid #e0e7f0;font-size:9px;font-weight:700;color:#555;text-transform:uppercase">Fecha</th>
-          <th style="padding:6px 8px;border-bottom:2px solid #e0e7f0;font-size:9px;font-weight:700;color:#555;text-transform:uppercase">Folio</th>
+          <th style="padding:6px 8px;border-bottom:2px solid #e0e7f0;font-size:9px;font-weight:700;color:#555;text-transform:uppercase">Folio maestro / Identificador</th>
           <th style="padding:6px 8px;border-bottom:2px solid #e0e7f0;font-size:9px;font-weight:700;color:#555;text-transform:uppercase">Proyecto</th>
           <th style="padding:6px 8px;border-bottom:2px solid #e0e7f0;font-size:9px;font-weight:700;color:#555;text-transform:uppercase;text-align:center">Cant.</th>
           <th style="padding:6px 8px;border-bottom:2px solid #e0e7f0;font-size:9px;font-weight:700;color:#555;text-transform:uppercase">Estatus</th>
