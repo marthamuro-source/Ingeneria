@@ -4274,7 +4274,7 @@ function visitaBloqueDia(fecha, pdf){
     + vs.map(function(v){
       const ok = v.reporte && v.reporte.texto;
       return '<div onclick="visitaReporteModal(\''+v.id+'\')" style="padding:10px 12px;margin-bottom:6px;border-radius:8px;background:rgba(14,165,183,.08);border:0.5px solid rgba(14,165,183,.35);cursor:pointer">'
-        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:var(--text)">'+e(v.persona.split(' ').slice(0,2).join(' '))+'</span><span style="font-size:10px;padding:1px 6px;border-radius:10px;background:rgba(14,165,183,.18);color:#35c5d8">Visita'+(v.fr<1?' ½':'')+'</span><span style="font-size:11px;color:var(--dim)">'+e(v.proyecto||'')+(v.lugar?' · '+e(v.lugar):'')+'</span><span style="flex:1"></span>'+(ok?'<span style="font-size:10.5px;color:var(--green)">✓ reportada</span>':'<span style="font-size:10.5px;color:var(--amber)">sin reporte</span>')+'</div>'
+        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;font-weight:600;color:var(--text)">'+e(v.persona.split(' ').slice(0,2).join(' '))+'</span><span style="font-size:10px;padding:1px 6px;border-radius:10px;background:rgba(14,165,183,.18);color:#35c5d8">Visita'+(v.fr<1?' ½':'')+'</span><span style="font-size:11px;color:var(--dim)">'+e(v.proyecto||'')+(v.lugar?' · '+e(v.lugar):'')+'</span><span style="flex:1"></span>'+(ok?'<span style="font-size:10.5px;color:var(--green)">✓ reportada</span>':(visitaPide(v)?'<span style="font-size:10.5px;color:var(--amber)">sin reporte</span>':'<span style="font-size:10.5px;color:var(--dim)">sin reporte requerido</span>'))+((v.fr<1 && justAusParcial(fecha, v.persona))?'<span style="font-size:10px;color:var(--dim)" title="La visita justifica solo la media jornada de la reunión; la otra media jornada sí se reporta"> · la otra ½ sí se reporta</span>':'')+'</div>'
         + (ok?'<div style="font-size:12px;color:var(--text);margin-top:6px;white-space:pre-wrap">'+e(v.reporte.texto)+'</div>'+(v.reporte.acuerdos?'<div style="font-size:11px;color:var(--dim);margin-top:3px;white-space:pre-wrap"><b>Acuerdos:</b> '+e(v.reporte.acuerdos)+'</div>':''):'<div style="font-size:11px;color:'+(visitaPide(v)?'var(--amber)':'var(--dim)')+';margin-top:4px">'+(visitaPide(v)?'Falta el reporte de lo realizado':'No se pidi&oacute; reporte de esta visita')+'</div>')
         + '</div>';
     }).join('') + '</div>';
@@ -4821,9 +4821,20 @@ function justGet(fecha, persona){
   }
   const _pm = cronoPermisoDia(persona, fecha);
   if(_pm && _pm.fr>=1) return { motivo: 'Permiso'+(_pm.motivo?': '+_pm.motivo:''), justificadoPor: 'Sistema', creado: '' };
+  // Una visita o permiso de MEDIA jornada solo cubre esa media jornada: la otra mitad sí se trabajó y sí se reporta.
+  // El día queda justificado únicamente si lo ausente suma una jornada completa (p. ej. visita de día completo, o dos medias).
   { const _vs = (typeof cronoVisitasDia==='function') ? cronoVisitasDia(persona, fecha).filter(v=>(v.reporte && v.reporte.texto) || !visitaPide(v)) : [];
-    if(_vs.length) return { motivo: (_vs[0].reporte && _vs[0].reporte.texto ? 'Visita / reunión reportada: ' : 'Visita / reunión (sin reporte requerido): ')+(_vs[0].proyecto||''), justificadoPor: 'Sistema', creado: '', esVisita: true }; }
+    const _frV = _vs.reduce((t,v)=>t+(v.fr>=1?1:0.5),0), _frP = (_pm && _pm.fr<1) ? 0.5 : 0;
+    if(_vs.length && Math.min(1,_frV+_frP)>=1) return { motivo: (_vs[0].reporte && _vs[0].reporte.texto ? 'Visita / reunión reportada: ' : 'Visita / reunión (sin reporte requerido): ')+(_vs[0].proyecto||''), justificadoPor: 'Sistema', creado: '', esVisita: true }; }
   return null;
+}
+// Si la persona solo estuvo fuera media jornada (visita / reunión o permiso), devuelve cómo decirlo; si no, ''
+function justAusParcial(fecha, persona){
+  if(typeof cronoVisitasDia!=='function') return '';
+  const vs = cronoVisitasDia(persona, fecha), pm = cronoPermisoDia(persona, fecha);
+  const frV = vs.reduce((t,v)=>t+(v.fr>=1?1:0.5),0), frP = pm ? (pm.fr>=1?1:0.5) : 0;
+  if(frV+frP>=1 || frV+frP<=0) return '';
+  return vs.length ? '½ jornada en visita / reunión' : '½ día de permiso';
 }
 async function justLoad(){
   if(!_supa) return;
@@ -10639,6 +10650,12 @@ function renderCronoCalProyectista(){
     const reps = misReportesPorDia[fecha]||[];
     const yaReporto = reps.length>0;
     const justif = justGet(fecha, _miNombre||'');
+    // Lo que ese día le quita o cambia la carga: festivo, vacaciones, permiso, visitas / reuniones
+    const festivo = isFestivo(new Date(calProyAnio, calProyMes, d)) ? (FEST_LABELS[fecha]||'Día festivo') : '';
+    const esVac = !!(cronoEsVacacionPersona && cronoEsVacacionPersona(_miNombre||'', fecha));
+    const perm = cronoPermisoDia(_miNombre||'', fecha);
+    const visitas = cronoVisitasDia(_miNombre||'', fecha);
+    const hayAus = !!(festivo || esVac || perm || visitas.length);
 
     // Color según estado
     let bg, border, cursor;
@@ -10648,26 +10665,46 @@ function renderCronoCalProyectista(){
       bg='var(--surface2)'; border='var(--border)'; cursor='default';
     } else if(yaReporto){
       bg='rgba(61,214,140,.06)'; border='rgba(61,214,140,.2)'; cursor='pointer';
-    } else if(justif){
+    } else if(justif || festivo){
       bg='rgba(192,132,252,.06)'; border='rgba(192,132,252,.2)'; cursor='default';
     } else {
       bg='rgba(255,92,92,.04)'; border='rgba(255,92,92,.15)'; cursor='default';
     }
+    if(festivo && !esHoy && !yaReporto){ bg='rgba(245,166,35,.09)'; border='rgba(245,166,35,.35)'; }
+    else if(hayAus && !esHoy && (esFuturo||esFinSem)){ border = visitas.length ? 'rgba(14,165,183,.4)' : perm ? 'rgba(245,166,35,.4)' : esVac ? 'rgba(192,132,252,.35)' : border; }
 
     const clickFn = esHoy ? `calProySelDia('${fecha}')` : (yaReporto && !esFuturo ? `calProyVerDia('${fecha}')` : '');
 
+    // Etiquetas del día (se muestran todas, no solo una)
+    const ln = (col, txt)=>`<div style="font-size:9px;color:${col};margin-top:3px;line-height:1.25;overflow:hidden;text-overflow:ellipsis">${txt}</div>`;
+    const tips = [];
+    let lineas = '';
+    if(esHoy) lineas += ln('var(--accent)', `<b>${yaReporto?'✓ Reportado':'→ Reportar'}</b>`);
+    else if(yaReporto) lineas += ln('var(--green)', `✓ ${reps.length} rep.`);
+    if(festivo){ lineas += ln('#b8860b', '🎉 '+permEsc(festivo)); tips.push('🎉 Día festivo: '+festivo); }
+    if(esVac){ lineas += ln('#c084fc', '🏖️ Vacaciones'); tips.push('🏖️ De vacaciones'); }
+    if(perm){ lineas += ln('#b45309', '📋 Permiso'+(perm.fr<1?' ½':'')+(perm.motivo?' · '+permEsc(perm.motivo):'')); tips.push('📋 Permiso '+(perm.fr<1?'de medio día':'de día completo')+(perm.motivo?': '+perm.motivo:'')); }
+    visitas.forEach(v=>{
+      const rep = !!(v.reporte && v.reporte.texto);
+      const est = rep ? ' · ✓ reportada' : (visitaPide(v) ? (esFuturo ? ' · programada' : ' · falta reporte') : ' · sin reporte requerido');
+      lineas += ln('#0ea5b7', '🏢 Visita'+(v.fr<1?' ½':'')+(v.proyecto?' · '+permEsc(v.proyecto):'')+est);
+      tips.push('🏢 Visita / reunión'+(v.fr<1?' (media jornada)':' (día completo)')+': '+[v.proyecto,v.lugar,v.nota].filter(Boolean).join(' · ')+est.replace(' · ',' — '));
+    });
+    if(!esHoy && !yaReporto && justif && !esVac && !perm && !visitas.length && !festivo) lineas += ln('#c084fc', '🔖 Justificado'), tips.push('🔖 Justificado: '+(justif.motivo||''));
+    if(!esHoy && !yaReporto && !justif && !festivo && !esFinSem && !esFuturo) lineas += ln('rgba(255,92,92,.5)', 'Sin reporte');
+
     html+=`<div onclick="${clickFn}" style="min-height:64px;border-radius:8px;padding:6px;border:0.5px solid ${border};background:${bg};cursor:${cursor};transition:background .15s"
       ${esHoy?`onmouseover="this.style.background='rgba(74,143,212,.2)'" onmouseout="this.style.background='${bg}'"`:''}
-      ${justif?`title="${justif.esVacacion?'🏖️ De vacaciones':'🔖 Justificado: '+justif.motivo}"`:''}>
+      ${tips.length?`title="${permEsc(tips.join('\n'))}"`:''}>
       <div style="font-size:11px;font-weight:${esHoy?'700':'500'};color:${esHoy?'var(--accent)':esFinSem||esFuturo?'var(--dim)':'var(--text)'}">${d}</div>
-      ${esHoy?`<div style="font-size:9px;color:var(--accent);margin-top:3px;font-weight:600">${yaReporto?'✓ Reportado':'→ Reportar'}</div>`:''}
-      ${!esHoy && yaReporto?`<div style="font-size:9px;color:var(--green);margin-top:3px">✓ ${reps.length} rep.</div>`:''}
-      ${!esHoy && !yaReporto && justif?`<div style="font-size:9px;color:#c084fc;margin-top:3px">${justif.esVacacion?'🏖️ Vacaciones':justif.esVisita?'🏢 Visita reportada':'🔖 Justificado'}</div>`:''}
-      ${!esHoy && !yaReporto && !justif && !esFinSem && !esFuturo?`<div style="font-size:9px;color:rgba(255,92,92,.5);margin-top:3px">Sin reporte</div>`:''}
+      ${lineas}
     </div>`;
   }
 
-  html+=`</div></div>`;
+  html+=`</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:10px;color:var(--dim)">
+      <span>🎉 Festivo</span><span style="color:#c084fc">🏖️ Vacaciones</span><span style="color:#b45309">📋 Permiso</span><span style="color:#0ea5b7">🏢 Visita / reunión</span><span style="color:var(--green)">✓ Reportado</span>
+    </div></div>`;
 
   // Panel de reporte de hoy
   html+=`<div id="calProyVisitas"></div><div id="calProyPanelHoy" style="margin-top:12px"></div>`;
@@ -11617,6 +11654,8 @@ function calDiaGenerarPDF(fecha){
     if(j) return j.esVacacion
       ? `<div class="just">🏖️ <b>${m.split(' ').slice(0,2).join(' ')}</b> — De vacaciones ese día, no requiere reporte.</div>`
       : `<div class="just">🔖 <b>${m.split(' ').slice(0,2).join(' ')}</b> — Justificado: ${j.motivo} (por ${(j.justificadoPor||'').split(' ')[0]})</div>`;
+    { const _pj = justAusParcial(fecha, m);
+      if(_pj) return `<div class="flag">🚩 <b>${m.split(' ').slice(0,2).join(' ')}</b> — sin reportar: ${_pj} justificada; falta el reporte de la otra media jornada</div>`; }
     return `<div class="flag">🚩 <b>${m.split(' ').slice(0,2).join(' ')}</b> — sin reportar, sin justificar</div>`;
   }).join('') : `<div style="font-size:11px;color:#1a7f4b">✅ Todo el equipo reportó ese día.</div>`}
   <div class="pbt"><button onclick="window.print()">Exportar PDF / Imprimir</button></div>
@@ -12029,13 +12068,13 @@ function renderCronoCalendario(){
           } else if(puedeJustificar){
             return `<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;margin-bottom:5px;background:rgba(255,92,92,.05);border:0.5px solid rgba(255,92,92,.18);border-radius:8px">
               <input type="checkbox" class="justChkPersona" value="${m.replace(/"/g,'&quot;')}" style="flex-shrink:0">
-              <span style="font-size:11.5px;color:var(--text);width:130px;flex-shrink:0">${m.split(' ').slice(0,2).join(' ')}</span>
+              <span style="font-size:11.5px;color:var(--text);width:130px;flex-shrink:0">${m.split(' ').slice(0,2).join(' ')}${justAusParcial(calDiaSeleccionado,m)?'<br><span style="font-size:9px;color:#0ea5b7" title="Esa media jornada está justificada; la otra sí debe reportarse">🏢 '+justAusParcial(calDiaSeleccionado,m)+' · falta reporte del resto</span>':''}</span>
               <input id="justMotivo-${mid}" type="text" placeholder="Motivo (ej. permiso médico)" style="flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);font-size:11px">
               <button onclick="calJustAgregar('${calDiaSeleccionado}','${m.replace(/'/g,"\\'")}','${mid}')" style="background:rgba(192,132,252,.15);border:1px solid rgba(192,132,252,.4);color:#c084fc;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11px;white-space:nowrap;flex-shrink:0">🔖 Justificar</button>
             </div>`;
           } else {
             return `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:5px;background:rgba(255,92,92,.05);border:0.5px solid rgba(255,92,92,.15);border-radius:8px">
-              <span style="font-size:11.5px;color:var(--dim)">${m.split(' ').slice(0,2).join(' ')} — sin reportar</span>
+              <span style="font-size:11.5px;color:var(--dim)">${m.split(' ').slice(0,2).join(' ')} — sin reportar${justAusParcial(calDiaSeleccionado,m)?' <span style="color:#0ea5b7;font-size:10px">('+justAusParcial(calDiaSeleccionado,m)+' justificada; falta el reporte de la otra media jornada)</span>':''}</span>
             </div>`;
           }
         }).join('')}
@@ -14874,6 +14913,15 @@ function bitEstBadge(est){
   return `<span class="bit-chip" style="border-color:${cfg};color:${cfg};font-weight:600;white-space:nowrap"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${cfg};margin-right:5px"></span>${bitEsc(lbl)}</span>`;
 }
 // Color estable por persona, para distinguirlas dentro de un mismo folio maestro
+let BIT_ASIG_OPEN = '';     // folio maestro cuyo detalle de asignaciones está desplegado (por omisión todo aparece cerrado)
+function bitToggleAsig(btn){
+  const box = btn.parentNode.querySelector('.bit-asig'); if(!box) return;
+  const abre = box.style.display==='none';
+  box.style.display = abre ? 'block' : 'none';
+  const c = btn.querySelector('.bit-car'), t = btn.querySelector('.bit-tgt');
+  if(c) c.textContent = abre ? '▾' : '▸'; if(t) t.textContent = abre ? 'ocultar' : 'ver detalle';
+  BIT_ASIG_OPEN = abre ? btn.dataset.id : '';
+}
 function bitColorPersona(n){
   let h = 0; const t = String(n||'?'); for(let i=0;i<t.length;i++) h = (h*31 + t.charCodeAt(i)) % 360;
   return 'hsl('+h+' 62% 58%)';
@@ -14892,6 +14940,12 @@ function bitResolver(ref){
 }
 // Quien ya no está en el equipo se muestra como "Vacante" (igual que en el resto del dashboard); su historial se conserva
 function bitNombreHuerfana(id){ return String(id||'').indexOf('visita|')===0 ? '🏢 Visita / reunión' : '(actividad eliminada)'; }
+// Primer nombre + primer apellido (4+ palabras: 1.ª y 3.ª; si no, 1.ª y 2.ª). 'Vacante' y nombres de 1 palabra quedan igual.
+function bitNombreCorto(n){
+  const w = String(n||'').trim().split(/\s+/).filter(Boolean);
+  if(w.length<=2) return w.join(' ');
+  return w.length>=4 ? w[0]+' '+w[2] : w[0]+' '+w[1];
+}
 function bitNombreResp(r){
   const n = x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
   const baja = [].concat(typeof PA_INACTIVE!=='undefined'?PA_INACTIVE:[], typeof EXCLUDED_PROYECTISTAS!=='undefined'?EXCLUDED_PROYECTISTAS:[]).map(n);
@@ -15034,7 +15088,7 @@ function bitPintaHilo(host, ref){
     const puedeBorrar = esNota && (_userRole==='admin' || e.autor===_miNombre);
     const quien = (!esNota && (multi||variasPers)) ? bitNombreResp(e.responsable || ((PA_ITEMS||[]).find(x=>x.id===e.actividadId)||{}).responsable || '') : '';
     const chipAct = (multi && !esNota && nombreDe[e.actividadId]) ? `<span class="bit-chip" style="margin-left:6px">${bitEsc(nombreDe[e.actividadId])}${identDe[e.actividadId]?' · 🏷 '+bitEsc(identDe[e.actividadId]):''}</span>` : '';
-    const chipQuien = quien ? `<span class="bit-chip" style="border-color:${bitColorPersona(quien)};color:${bitColorPersona(quien)}">👤 ${bitEsc(quien.split(' ').slice(0,2).join(' '))}</span>` : '';
+    const chipQuien = quien ? `<span class="bit-chip" style="border-color:${bitColorPersona(quien)};color:${bitColorPersona(quien)}">👤 ${bitEsc(bitNombreCorto(quien))}</span>` : '';
     msgs += `<div class="bit-msg"><div class="bit-ic">${BIT_ICONOS[e.tipo]||'•'}</div>
       <div class="bit-body ${esNota?'nota':''} ${e.virtual?'virt':''}" ${quien?`style="border-left:3px solid ${bitColorPersona(quien)}"`:''}>
         <div class="bit-ti"><b>${bitEsc(e.titulo)}</b>${chipQuien}${chipAct}${e.etiqueta&&esNota?`<span class="bit-etq ${bitEsc(e.etiqueta)}">${bitEsc(e.etiqueta)}</span>`:''}<span class="who">${bitEsc(e.autor||'')}${hora?' · '+hora:''}${puedeBorrar?`<span class="bit-del" onclick="bitBorrarNota('${bitEsc(e.id)}')" title="Eliminar nota">🗑</span>`:''}</span></div>
@@ -15051,15 +15105,16 @@ function bitPintaHilo(host, ref){
   let meta;
   if(!multi){
     const a = vivas[0];
-    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsable||'Sin asignar')}</span>${th.estatus?bitEstBadge(th.estatus):''}${(a&&a.identificador)?`<span class="bit-chip">🏷 ${bitEsc(a.identificador)}</span>`:''}${a?`<span>${fechasDe(a)}</span>`:''}`;
+    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsable?bitNombreCorto(th.responsable):'Sin asignar')}</span>${th.estatus?bitEstBadge(th.estatus):''}${(a&&a.identificador)?`<span class="bit-chip">🏷 ${bitEsc(a.identificador)}</span>`:''}${a?`<span>${fechasDe(a)}</span>`:''}`;
   } else {
-    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsable||'Sin asignar')}</span><span class="bit-chip">${th.nActs} asignaciones de este folio maestro</span>`+
-      `<div style="width:100%;font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.65">${th.acts.filter(x=>x.viva).map(x=>{ const a = vivas.find(p=>p.id===x.id);
-        return `<div>• <b style="color:var(--text)">${bitEsc(x.nombre||'—')}</b>${x.ident?` <span class="bit-chip">🏷 ${bitEsc(x.ident)}</span>`:''} — 👤 ${bitEsc(x.responsable||'Sin asignar')} · ${bitEstBadge(x.estatus)}${a?' · '+fechasDe(a):''}</div>`; }).join('')}</div>`;
+    const _abre = BIT_ASIG_OPEN===th.id;
+    meta = `<span class="bit-chip n">👤 ${bitEsc(th.responsables.length?th.responsables.map(bitNombreCorto).join(', '):'Sin asignar')}</span><button type="button" class="bit-chip bit-tg" data-id="${bitEsc(th.id)}" onclick="bitToggleAsig(this)" title="Mostrar u ocultar el detalle de cada asignación" style="cursor:pointer;font-family:inherit;background:var(--surface2)"><span class="bit-car">${_abre?'▾':'▸'}</span> ${th.nActs} asignaciones de este folio maestro · <span class="bit-tgt">${_abre?'ocultar':'ver detalle'}</span></button>`+
+      `<div class="bit-asig" style="display:${_abre?'block':'none'};width:100%;font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.65">${th.acts.filter(x=>x.viva).map(x=>{ const a = vivas.find(p=>p.id===x.id);
+        return `<div>• <b style="color:var(--text)">${bitEsc(x.nombre||'—')}</b>${x.ident?` <span class="bit-chip">🏷 ${bitEsc(x.ident)}</span>`:''} — 👤 ${bitEsc(x.responsable?bitNombreCorto(x.responsable):'Sin asignar')} · ${bitEstBadge(x.estatus)}${a?' · '+fechasDe(a):''}</div>`; }).join('')}</div>`;
   }
   host.innerHTML = `<div class="bit-hd">
       <h3><span style="font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)">Folio maestro</span> <span style="font-family:monospace;color:var(--accent)">${bitEsc(th.folio||'sin folio')}</span> · ${bitEsc((th.proyectos&&th.proyectos.length?th.proyectos:[th.proyecto||'Sin proyecto']).join(' / '))}${!multi&&th.actividad?' — '+bitEsc(th.actividad):''}</h3>
-      ${variasPers?`<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px;margin-bottom:6px">${th.responsables.map(n=>`<span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${bitColorPersona(n)};margin-right:4px"></span>${bitEsc(n)}</span>`).join('')}</div>`:''}
+      ${variasPers?`<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px;margin-bottom:6px">${th.responsables.map(n=>`<span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${bitColorPersona(n)};margin-right:4px"></span>${bitEsc(bitNombreCorto(n))}</span>`).join('')}</div>`:''}
       <div class="meta" style="flex-wrap:wrap">${meta}</div></div>
     <div class="bit-msgs">${msgs}</div>
     <div class="bit-comp">
@@ -15131,7 +15186,7 @@ function bitRenderVista(){
     lista += `<div class="bit-proy">${bitEsc(p)} <span style="color:var(--dim);font-weight:400">· ${porProy[p].length}</span></div>`;
     porProy[p].sort((x,y)=>String(y.ultimo).localeCompare(String(x.ultimo))).forEach(h=>{
       lista += `<div class="bit-row ${selKey===h.id?'on':''}" data-id="${bitEsc(h.id)}"><div class="t1"><b>${bitEsc(h.folio||'s/f')}</b><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${bitEsc(h.actividad)}</span></div>
-        <div class="t2"><span>👤 ${bitEsc(h.responsables.length>1 ? h.responsables.length+' proyectistas' : (h.responsable||'—').split(' ').slice(0,2).join(' '))}</span>${h.nActs>1?`<span class="bit-chip">${h.nActs} asignaciones</span>`:''}<span class="bit-chip">${bitEsc(h.estatus||'—')}</span>${h.n?`<span class="bit-chip n">${h.n} mov.</span>`:''}<span style="margin-left:auto">${bitEsc(bitRel(h.ultimo))}</span></div></div>`;
+        <div class="t2"><span>👤 ${bitEsc(h.responsables.length>1 ? h.responsables.length+' proyectistas' : h.responsable?bitNombreCorto(h.responsable):'—')}</span>${h.nActs>1?`<span class="bit-chip">${h.nActs} asignaciones</span>`:''}<span class="bit-chip">${bitEsc(h.estatus||'—')}</span>${h.n?`<span class="bit-chip n">${h.n} mov.</span>`:''}<span style="margin-left:auto">${bitEsc(bitRel(h.ultimo))}</span></div></div>`;
     });
   });
   if(!lista) lista = `<div class="bit-vacio">No hay folios con esos filtros.</div>`;
@@ -15145,7 +15200,7 @@ function bitRenderVista(){
   q2.oninput = ()=>{ BIT_F.q = q2.value; bitRenderVista(); };
   document.getElementById('bitEst').onchange = e=>{ BIT_F.est = e.target.value; bitRenderVista(); };
   document.getElementById('bitResp').onchange = e=>{ BIT_F.resp = e.target.value; bitRenderVista(); };
-  mount.querySelectorAll('.bit-row').forEach(r=>r.onclick=()=>{ BIT_SEL = r.dataset.id; bitRenderVista(); });
+  mount.querySelectorAll('.bit-row').forEach(r=>r.onclick=()=>{ if(BIT_SEL!==r.dataset.id) BIT_ASIG_OPEN = ''; BIT_SEL = r.dataset.id; bitRenderVista(); });
   if(enfoque){ q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
 }
 
