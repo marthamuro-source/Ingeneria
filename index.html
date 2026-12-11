@@ -643,6 +643,19 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
 .et{width:100%;border-collapse:collapse;}
 .et th{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:0 8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;position:sticky;top:0;background:var(--surface);z-index:2;}
 .pa-table-wrap{overflow:auto;background:var(--surface);max-height:420px;}
+/* Tablas que se ajustan al ancho de la pantalla (sin scroll lateral) */
+.et.pa-fit{table-layout:fixed;width:100%;}
+.et.pa-fit th{white-space:normal;line-height:1.25;vertical-align:bottom;padding:0 4px 8px;overflow:hidden;font-size:9px;letter-spacing:.04em;}
+.et.pa-fit th .pa-th-inner{white-space:normal;}
+.et.pa-fit td{white-space:normal!important;overflow:hidden;overflow-wrap:anywhere;max-width:none!important;min-width:0!important;padding:6px 5px;}
+.et.pa-fit th{min-width:0!important;overflow-wrap:anywhere;}
+.et.pa-fit .cs,.et.pa-fit .cm{max-width:none!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;}
+.et.pa-fit .badge{white-space:normal;overflow-wrap:normal;word-break:normal;text-align:center;line-height:1.25;padding-left:7px;padding-right:7px;}
+.et.pa-fit .et-act-btn{padding:2px 4px;min-width:0;}
+.et.pa-fit .chip{gap:4px;}
+.et.pa-fit .et-act-btn{margin:1px 0;}
+.pa-fid{display:inline-block;max-width:100%;font-size:10px;line-height:1.3;padding:1px 7px;border:1px solid var(--border);border-radius:10px;color:var(--muted);margin-top:3px;word-break:break-word;}
+.pa-fact{font-size:10.5px;color:var(--muted);line-height:1.3;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
 .et td{padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:middle;}
 .et tr:last-child td{border-bottom:none;}
 .et tbody tr:hover td{background:rgba(255,255,255,.012);}
@@ -2228,7 +2241,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
         <div class="pa-section-body collapsed" id="paBody-Proyecto" style="max-height:0px">
           <div style="padding:10px 14px 0;background:var(--surface)">
             <div class="pa-toolbar" style="padding:0 0 10px">
-              <input class="pa-search" type="text" placeholder="Buscar folio, actividad, responsable…" oninput="paRenderTipo('Proyecto')" id="paSearch-Proyecto" title="Buscar en la tabla de Proyectos">
+              <input class="pa-search" type="text" placeholder="Buscar folio maestro, identificador, proyecto, actividad, responsable…" oninput="paRenderTipo('Proyecto')" id="paSearch-Proyecto" title="Buscar en la tabla de Proyectos">
               <select class="pa-select" id="paFiltResp-Proyecto" onchange="paRenderTipo('Proyecto')" title="Filtrar por responsable"><option value="">Todos los responsables</option></select>
               <select class="pa-select" id="paFiltEst-Proyecto" onchange="paRenderTipo('Proyecto')" title="Filtrar por estatus">
                 <option value="">Todos los estatus</option>
@@ -2237,8 +2250,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
             </div>
           </div>
           <div class="pa-table-wrap">
-            <table class="et">
-              <thead><tr><th style="cursor:pointer;padding-left:14px" onclick="paSortTipo('Proyecto','proyecto')"><span class="pa-th-inner">Folio <span id="paS-Proyecto-proyecto" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','folio')"><span class="pa-th-inner">Proyecto <span id="paS-Proyecto-folio" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','responsable')"><span class="pa-th-inner">Responsable <span id="paS-Proyecto-responsable" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','fechaAsig')"><span class="pa-th-inner">F. Asig. <span id="paS-Proyecto-fechaAsig" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','fechaTermino')"><span class="pa-th-inner">F. Término <span id="paS-Proyecto-fechaTermino" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','fechaReal')" title="Fecha en la que realmente se entregó"><span class="pa-th-inner">F. Final Real <span id="paS-Proyecto-fechaReal" class="pa-sort-icon"></span></span></th><th style="text-align:right">Km</th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','estatus')"><span class="pa-th-inner">Estatus <span id="paS-Proyecto-estatus" class="pa-sort-icon"></span></span></th><th style="text-align:center;white-space:nowrap">Pronóstico</th><th style="text-align:center;white-space:nowrap">D.Est</th><th style="text-align:center;white-space:nowrap">D.Real</th><th style="min-width:110px">Notas</th><th style="width:32px;text-align:center">🔗</th><th style="width:56px;padding-right:12px"></th></tr></thead>
+            <table class="et pa-fit"><colgroup><col style="width:17%"><col style="width:12.5%"><col style="width:9%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:7%"><col style="width:4.5%"><col style="width:9%"><col style="width:7%"><col style="width:4%"><col style="width:4%"><col style="width:6%"><col style="width:2.5%"><col style="width:7%"></colgroup>
+              <thead><tr><th style="cursor:pointer;padding-left:14px" onclick="paSortTipo('Proyecto','folio')"><span class="pa-th-inner">Folio maestro / Identificador <span id="paS-Proyecto-folio" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','proyecto')"><span class="pa-th-inner">Proyecto / Actividad <span id="paS-Proyecto-proyecto" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','responsable')"><span class="pa-th-inner">Responsable <span id="paS-Proyecto-responsable" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','fechaAsig')"><span class="pa-th-inner">F. Asig. <span id="paS-Proyecto-fechaAsig" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','fechaTermino')"><span class="pa-th-inner">F. Término <span id="paS-Proyecto-fechaTermino" class="pa-sort-icon"></span></span></th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','fechaReal')" title="Fecha en la que realmente se entregó"><span class="pa-th-inner">F. Final Real <span id="paS-Proyecto-fechaReal" class="pa-sort-icon"></span></span></th><th style="text-align:right">Km</th><th style="cursor:pointer;" onclick="paSortTipo('Proyecto','estatus')"><span class="pa-th-inner">Estatus <span id="paS-Proyecto-estatus" class="pa-sort-icon"></span></span></th><th style="text-align:center;white-space:nowrap">Pronóstico</th><th style="text-align:center;white-space:nowrap">D.Est</th><th style="text-align:center;white-space:nowrap">D.Real</th><th>Notas</th><th style="width:32px;text-align:center">🔗</th><th style="width:56px;padding-right:12px"></th></tr></thead>
               <tbody id="paTbody-Proyecto"><tr><td colspan="15" class="pa-empty"><p>Cargando…</p></td></tr></tbody>
             </table>
           </div>
@@ -2262,7 +2275,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
         <div class="pa-section-body collapsed" id="paBody-Planos de Conectividad" style="max-height:0px">
           <div style="background:var(--surface);padding:10px 14px 0">
             <div class="pa-toolbar" style="padding:0 0 10px">
-              <input class="pa-search" type="text" placeholder="Buscar folio, actividad, responsable…" oninput="paRenderTipo('Planos de Conectividad')" id="paSearch-Planos de Conectividad" title="Buscar en la tabla de Conectividad">
+              <input class="pa-search" type="text" placeholder="Buscar folio maestro, identificador, proyecto, actividad, responsable…" oninput="paRenderTipo('Planos de Conectividad')" id="paSearch-Planos de Conectividad" title="Buscar en la tabla de Conectividad">
               <select class="pa-select" id="paFiltResp-Planos de Conectividad" onchange="paRenderTipo('Planos de Conectividad')" title="Filtrar por responsable"><option value="">Todos los responsables</option></select>
               <select class="pa-select" id="paFiltEst-Planos de Conectividad" onchange="paRenderTipo('Planos de Conectividad')" title="Filtrar por estatus">
                 <option value="">Todos los estatus</option>
@@ -2271,11 +2284,11 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
             </div>
           </div>
           <div class="pa-table-wrap">
-            <table class="et">
+            <table class="et pa-fit"><colgroup><col style="width:4.5%"><col style="width:11.5%"><col style="width:8.5%"><col style="width:7%"><col style="width:6%"><col style="width:8%"><col style="width:5%"><col style="width:5%"><col style="width:6.5%"><col style="width:3.5%"><col style="width:8%"><col style="width:6.5%"><col style="width:3.5%"><col style="width:3.5%"><col style="width:4%"><col style="width:2.5%"><col style="width:7%"></colgroup>
               <thead><tr>
-                <th style="padding-left:14px;cursor:pointer;width:80px" onclick="paSortTipo('Planos de Conectividad','numBobina')" title="Ordenar por número de bobina"><span class="pa-th-inner">#Bobina <span id="paS-Planos de Conectividad-numBobina" class="pa-sort-icon"></span></span></th>
-                <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','folio')" title="Ordenar por folio"><span class="pa-th-inner">Folio <span id="paS-Planos de Conectividad-folio" class="pa-sort-icon"></span></span></th>
-                <th style="min-width:150px;cursor:pointer" onclick="paSortTipo('Planos de Conectividad','actividad')" title="Ordenar por actividad"><span class="pa-th-inner">Actividad <span id="paS-Planos de Conectividad-actividad" class="pa-sort-icon"></span></span></th>
+                <th style="padding-left:14px;cursor:pointer;width:80px" onclick="paSortTipo('Planos de Conectividad','numBobina')" title="Ordenar por número de bobina"><span class="pa-th-inner">#Bob. <span id="paS-Planos de Conectividad-numBobina" class="pa-sort-icon"></span></span></th>
+                <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','folio')" title="Ordenar por folio"><span class="pa-th-inner">Folio maestro / Identificador <span id="paS-Planos de Conectividad-folio" class="pa-sort-icon"></span></span></th>
+                <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','actividad')" title="Ordenar por actividad"><span class="pa-th-inner">Actividad <span id="paS-Planos de Conectividad-actividad" class="pa-sort-icon"></span></span></th>
                 <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','proyecto')" title="Ordenar por proyecto"><span class="pa-th-inner">Proyecto <span id="paS-Planos de Conectividad-proyecto" class="pa-sort-icon"></span></span></th>
                 <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','propietario')" title="Ordenar por propietario"><span class="pa-th-inner">Propietario <span id="paS-Planos de Conectividad-propietario" class="pa-sort-icon"></span></span></th>
                 <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','responsable')" title="Ordenar por responsable"><span class="pa-th-inner">Responsable <span id="paS-Planos de Conectividad-responsable" class="pa-sort-icon"></span></span></th>
@@ -2284,13 +2297,14 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
                 <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','fechaReal')" title="Fecha en la que realmente se entregó"><span class="pa-th-inner">F. Final Real <span id="paS-Planos de Conectividad-fechaReal" class="pa-sort-icon"></span></span></th>
                 <th style="text-align:right">Km</th>
                 <th style="cursor:pointer" onclick="paSortTipo('Planos de Conectividad','estatus')" title="Ordenar por estatus"><span class="pa-th-inner">Estatus <span id="paS-Planos de Conectividad-estatus" class="pa-sort-icon"></span></span></th>
+                <th style="text-align:center">Pronóstico</th>
                 <th style="text-align:center">D.Est</th>
                 <th style="text-align:center">D.Real</th>
-                <th style="min-width:110px">Notas</th>
-                <th style="width:32px;text-align:center">🔗</th>
+                <th>Notas</th>
+                <th style="text-align:center">🔗</th>
                 <th style="width:56px;padding-right:12px"></th>
               </tr></thead>
-              <tbody id="paTbody-Planos de Conectividad"><tr><td colspan="16" class="pa-empty"><p>Cargando…</p></td></tr></tbody>
+              <tbody id="paTbody-Planos de Conectividad"><tr><td colspan="17" class="pa-empty"><p>Cargando…</p></td></tr></tbody>
             </table>
           </div>
         </div>
@@ -5009,6 +5023,7 @@ function cronoLoad(){
 }
 function cronoSave(itemsToSync){
   localStorage.setItem(CRONO_KEY, JSON.stringify(CRONO_ITEMS));
+  try{ if(typeof pdmRefrescarSiAbierto==='function') pdmRefrescarSiAbierto(); }catch(e){}
   try{ bitOnCronoLote(itemsToSync); }catch(e){ console.warn('bitacora', e); }   // reportes y subtareas → bitácora
   try{ if(typeof paAjustarTerminosReapertura==='function') paAjustarTerminosReapertura(); }catch(e){ console.warn('reapertura ajuste', e); }
   if(!_supa) return; // Sin verificar SUPA_ONLINE — _supa es suficiente
@@ -5284,12 +5299,42 @@ function cronoInicioFechaGrupo(sts){
   (sts||[]).forEach(function(x){ const f = x && x.inicioFecha; if(f && (!m || f>m)) m = f; });
   return m;
 }
+// Días hábiles de pausa que empezaron DESPUÉS de una fecha (las anteriores ya las consideró quien eligió esa fecha)
+function cronoDiasPausaDesde(a, desde){
+  if(!a || !desde) return 0;
+  if(typeof paEnsurePausaInicio==='function') paEnsurePausaInicio(a);
+  let dias = (a.pausasHistorial||[]).filter(function(p){ return p && p.inicio > desde; }).reduce(function(t,p){ return t + (p.dias||0); }, 0);
+  if(a.estatus==='En pausa' && a.pausaInicio && a.pausaInicio > desde){
+    dias += (typeof paPausaElapsed==='function') ? paPausaElapsed(a.pausaInicio, repDateKey(new Date())) : 0;
+    dias += (typeof paPausaPrioridadRestante==='function') ? paPausaPrioridadRestante(a) : 0;
+  }
+  return dias;
+}
+// Un paso de la cadena: coloca una subtarea (o un paquete en paralelo) en el calendario.
+// est = {cursor, usado, prevIni, n}; se actualiza solo. Devuelve {inicio, fin}.
+// «📅 Inicio del cálculo de tiempo»: si la PRIMERA subtarea de la actividad trae una fecha elegida a mano, el tiempo se
+// cuenta desde ESA fecha exacta: manda sobre la fecha de asignación y sobre las pausas que ya habían pasado
+// (solo recorren la fecha las pausas que empiecen después). Las demás siguen a continuación de la anterior;
+// una fecha elegida que cae después de donde terminan las anteriores las hace esperar hasta ese día.
+function cronoPasoCadena(est, dias, grupo, persona, act, reab){
+  const ini0 = cronoInicioFechaGrupo(grupo);
+  let desde = est.cursor, uso = est.usado;
+  if(ini0){
+    const exacto = est.n===0 && !reab && !(grupo||[]).some(function(x){ return x && x.inicioRef; });
+    if(exacto){
+      const dp = window._cronoSinPausa ? 0 : (cronoDiasPausaDesde(act, ini0) + (window._cronoPausaExtra||0));
+      desde = dp ? cronoAddWorkdays(ini0, dp) : ini0; uso = 0;
+    } else if(est.cursor < ini0){ desde = ini0; uso = 0; }
+  }
+  const r = cronoAvanzarCursorDia(desde, uso, dias, persona, act);
+  est.cursor = r.cursor; est.usado = r.usado; est.prevIni = ini0 || null; est.n++;
+  return {inicio: r.inicio, fin: r.fin};
+}
 // Estado de la cadena de subtareas: {cursor, usado} (día en que termina y fracción de ese día ya ocupada)
 function cronoCadenaEstado(subtareas, fechaInicio, persona, usarRestante, act){
   const _dFn = usarRestante ? cronoDiasRestantesSubtarea : cronoDiasParaSubtarea; // ciclo de reapertura: solo lo que falta
   if(!subtareas||!subtareas.length||!fechaInicio) return null;
-  let cursor = fechaInicio;
-  let usado = 0; // fracción del día "cursor" ya ocupada
+  const est = {cursor: fechaInicio, usado: 0, prevIni: null, n: 0};
   // Solo incluir subtareas validadas (pendienteValidacion=true las excluye)
   const validas = subtareas.filter(st=>!st.pendienteValidacion);
   // Las subtareas que vienen de un mismo "paquete" corren en PARALELO: todas empiezan
@@ -5301,18 +5346,13 @@ function cronoCadenaEstado(subtareas, fechaInicio, persona, usarRestante, act){
       const delGrupo = validas.filter(s=>s.paqueteId===st.paqueteId);
       const diasMax = Math.max(...delGrupo.map(s=>_dFn(s)));
       delGrupo.forEach(s=>procesados.add(s.id));
-      const ini0 = cronoInicioFechaGrupo(delGrupo); if(ini0 && cursor<ini0){ cursor = ini0; usado = 0; }
-      const r = cronoAvanzarCursorDia(cursor, usado, diasMax, persona, act);
-      cursor = r.cursor; usado = r.usado;
+      cronoPasoCadena(est, diasMax, delGrupo, persona, act, usarRestante);
     } else {
-      const dias = _dFn(st);
-      const ini0 = cronoInicioFechaGrupo([st]); if(ini0 && cursor<ini0){ cursor = ini0; usado = 0; }
-      const r = cronoAvanzarCursorDia(cursor, usado, dias, persona, act);
-      cursor = r.cursor; usado = r.usado;
+      cronoPasoCadena(est, _dFn(st), [st], persona, act, usarRestante);
       procesados.add(st.id);
     }
   });
-  return {cursor, usado};
+  return {cursor: est.cursor, usado: est.usado};
 }
 function cronoCalcPronostico(subtareas, fechaInicio, persona, usarRestante, act){
   const r = cronoCadenaEstado(subtareas, fechaInicio, persona, usarRestante, act);
@@ -5334,7 +5374,8 @@ function cronoPronosticoInfo(a, crono){
   const base = cronoFechaEfectiva(a, baseSin);
   const fecha = cronoCalcPronostico(subs, base, a.responsable, reab, a);
   const sinVac = cronoCalcPronostico(subs, base, undefined, reab, a);
-  const sinPausa = cronoCalcPronostico(subs, baseSin, a.responsable, reab, a);
+  window._cronoSinPausa = true;
+  let sinPausa; try{ sinPausa = cronoCalcPronostico(subs, baseSin, a.responsable, reab, a); } finally { window._cronoSinPausa = false; }
   let diasVac = 0;
   if(fecha && sinVac && fecha > sinVac) diasVac = Math.max(1, (paWorkdays(sinVac, fecha)||1) - 1);
   // Cuánto de ese recorrido se debe a vacaciones, a permisos y a visitas / reuniones (en ese orden)
@@ -5750,8 +5791,7 @@ function renderReporteoView(){
           </tr></thead><tbody>`;
 
         const _reabTab = _reab;
-        let cursor = cronoFechaEfectiva(a, a.fechaAsig||crono.fechaInicio);
-        let usado = 0; // fracción del día "cursor" ya ocupada por subtareas anteriores
+        const _est = {cursor: cronoFechaEfectiva(a, a.fechaAsig||crono.fechaInicio), usado: 0, prevIni: null, n: 0};
         const _paqCache = {}; // paqueteId -> {inicio, fin} ya calculado (para que corran en paralelo)
         subtareas.forEach((st,si)=>{
           // diasTotal maneja el AVANCE DEL CALENDARIO (cursor): el cronograma usa la duración TOTAL
@@ -5771,21 +5811,14 @@ function renderReporteoView(){
             if(!_paqCache[st.paqueteId]){
               const delGrupo = subtareas.filter(s=>s.paqueteId===st.paqueteId);
               const diasMax = Math.max(...delGrupo.map(s=>_reabTab ? cronoDiasRestantesSubtarea(s) : cronoDiasParaSubtarea(s)));
-              const _ini0 = cronoInicioFechaGrupo(delGrupo); if(_ini0 && cursor<_ini0){ cursor = _ini0; usado = 0; }
-              const inicioGrupo = cursor;
-              const r = cronoAvanzarCursorDia(cursor, usado, diasMax, a.responsable, a);
-              const finGrupo = r.fin;
-              _paqCache[st.paqueteId] = {inicio:inicioGrupo, fin:finGrupo};
-              cursor = r.cursor; usado = r.usado; // el cursor global avanza UNA sola vez por todo el grupo (paralelo)
+              _paqCache[st.paqueteId] = cronoPasoCadena(_est, diasMax, delGrupo, a.responsable, a, _reabTab); // el cursor global avanza UNA sola vez por todo el grupo (paralelo)
             }
             stInicio = _paqCache[st.paqueteId].inicio;
             stFin = _paqCache[st.paqueteId].fin;
           } else {
-            const _ini0 = cronoInicioFechaGrupo([st]); if(_ini0 && cursor<_ini0){ cursor = _ini0; usado = 0; }
-            const r = cronoAvanzarCursorDia(cursor, usado, _dCur, a.responsable, a);
+            const r = cronoPasoCadena(_est, _dCur, [st], a.responsable, a, _reabTab);
             stInicio = r.inicio;
             stFin = r.fin;
-            cursor = r.cursor; usado = r.usado;
           }
           const fechaFin = stFin;
           const stColor = st.confirmada===false?'var(--amber)':st.pendienteValidacion?'var(--amber)':st.estatus==='completada'?'var(--green)':st.estatus==='en_progreso'?'var(--accent)':'var(--dim)';
@@ -7631,7 +7664,7 @@ function cronoPlanFechas(a, crono){
   const subs = ((crono && crono.subtareas) || []).filter(x=>!x.pendienteValidacion);
   const filas = [];
   if(!subs.length || !a) return {filas, fin:null};
-  let cursor = cronoFechaEfectiva(a, a.fechaAsig || crono.fechaInicio), usado = 0;
+  const est = {cursor: cronoFechaEfectiva(a, a.fechaAsig || crono.fechaInicio), usado: 0, prevIni: null, n: 0};
   const cache = {};
   subs.forEach(st=>{
     let ini, fin;
@@ -7639,15 +7672,12 @@ function cronoPlanFechas(a, crono){
       if(!cache[st.paqueteId]){
         const g = subs.filter(x=>x.paqueteId===st.paqueteId);
         const dm = Math.max(...g.map(x=>cronoDiasParaSubtarea(x)));
-        const _ini0 = cronoInicioFechaGrupo(g); if(_ini0 && cursor<_ini0){ cursor = _ini0; usado = 0; }
-        const ig = cursor; const r = cronoAvanzarCursorDia(cursor, usado, dm, a.responsable, a);
-        cache[st.paqueteId] = {inicio:ig, fin:r.fin}; cursor = r.cursor; usado = r.usado;
+        cache[st.paqueteId] = cronoPasoCadena(est, dm, g, a.responsable, a, !!(a.reapertura&&a.reapertura.inicio));
       }
       ini = cache[st.paqueteId].inicio; fin = cache[st.paqueteId].fin;
     } else {
-      const _ini0 = cronoInicioFechaGrupo([st]); if(_ini0 && cursor<_ini0){ cursor = _ini0; usado = 0; }
-      const r = cronoAvanzarCursorDia(cursor, usado, cronoDiasParaSubtarea(st), a.responsable, a);
-      ini = r.inicio; fin = r.fin; cursor = r.cursor; usado = r.usado;
+      const r = cronoPasoCadena(est, cronoDiasParaSubtarea(st), [st], a.responsable, a, !!(a.reapertura&&a.reapertura.inicio));
+      ini = r.inicio; fin = r.fin;
     }
     filas.push({st, inicio:ini, fin});
   });
@@ -17294,6 +17324,7 @@ try{ bitSnapAll(); }catch(e){}
 
 function paSave(modifiedItem){
   localStorage.setItem('c3ntro_panel_actividades', JSON.stringify(PA_ITEMS));
+  try{ if(typeof pdmRefrescarSiAbierto==='function') pdmRefrescarSiAbierto(); }catch(e){}
   // Sync modified item to Supabase
   if(typeof supaSyncActividad==='function'){
     if(modifiedItem){
@@ -17563,7 +17594,7 @@ function paRenderTipo(tipo){
     if(filtResp && a.responsable!==filtResp) return false;
     if(filtEst && a.estatus!==filtEst) return false;
     if(search){
-      const hay=[a.actividad,a.folio,a.proyecto,a.responsable,a.propietario,a.notas].join(' ').toLowerCase();
+      const hay=[a.actividad,a.folio,a.identificador,a.proyecto,a.responsable,a.propietario,a.notas].join(' ').toLowerCase();
       if(!hay.includes(search)) return false;
     }
     return true;
@@ -17599,7 +17630,7 @@ function paRenderTipo(tipo){
   const countEl = document.getElementById('paCount-'+varId);
   if(countEl) countEl.textContent = `${items.length}/${total}`;
 
-  const colCount = tipo==='Planos de Conectividad'?16:tipo==='Proyecto'?13:tipo==='Trabajo Operativo'?12:12;
+  const colCount = tipo==='Planos de Conectividad'?17:tipo==='Proyecto'?14:tipo==='Trabajo Operativo'?12:12;
 
   if(!items.length){
     tbody.innerHTML=`<tr><td colspan="${colCount}" class="pa-empty"><p>${total?'Sin resultados para los filtros':'Sin registros aún'}</p></td></tr>`;
@@ -17688,11 +17719,12 @@ function paRenderTipo(tipo){
         ? `<td style="padding-left:14px;text-align:center;cursor:pointer;font-weight:600;color:var(--accent)" onclick="paInlineNumBobina('${a.id}','${a.numBobina||''}',this)" title="Clic para editar">${a.numBobina?'#'+a.numBobina:'<span style="color:var(--dim);font-weight:400">+ agregar</span>'}</td>`
         : '';
       // Header orden: #Bobina | Folio | Actividad | Proyecto | Propietario | Responsable | F.Asig | F.Término | F.Final Real | Km | Estatus | D.Est | D.Real | Notas | 🔗 | Acciones
-      const folioTd = `<td style="max-width:180px"><div class="cs" style="white-space:normal;word-break:break-word;cursor:help;color:var(--accent);font-family:var(--mono);font-size:11px;line-height:1.4" title="Actividad: ${(a.actividad||'Sin descripción').replace(/"/g,'&quot;')}">${a.folio||'—'}</div></td>`;
+      const _tit = ('Folio maestro: '+(a.folio||'—')+(a.identificador?' · Identificador: '+a.identificador:'')+' · Actividad: '+(a.actividad||'Sin descripción')).replace(/"/g,'&quot;');
+      const folioTd = `<td style="${tipo==='Proyecto'?'padding-left:12px':''}"><div class="cs" style="cursor:help;color:var(--accent);font-family:var(--mono);font-size:11px;line-height:1.35" title="${_tit}">${a.folio||'—'}</div>${a.identificador?`<span class="pa-fid" title="Identificador de esta asignación">🏷 ${a.identificador}</span>`:''}</td>`;
       const actividadTd = tipo==='Planos de Conectividad'
-        ? `<td style="max-width:140px"><div class="cs" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted)" title="${(a.actividad||'').replace(/"/g,'&quot;')}">${a.actividad||'—'}</div></td>`
+        ? `<td><div class="cs pa-fact" style="font-size:11px;-webkit-line-clamp:3;margin-top:0" title="${(a.actividad||'').replace(/"/g,'&quot;')}">${a.actividad||'—'}</div></td>`
         : '';
-      const proyectoTd = `<td style="${tipo==='Proyecto'?'padding-left:14px;':''}max-width:110px"><div class="cs" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${a.proyecto||'—'}</div></td>`;
+      const proyectoTd = `<td><div class="cs" style="font-weight:${tipo==='Proyecto'?'600':'400'}">${a.proyecto||'—'}</div>${tipo==='Proyecto'?`<div class="pa-fact" title="${(a.actividad||'').replace(/"/g,'&quot;')}">${a.actividad||''}</div>`:''}</td>`;
       const propietarioTd = tipo==='Planos de Conectividad'
         ? `<td style="font-size:11px;color:var(--muted);white-space:nowrap;max-width:100px;overflow:hidden;text-overflow:ellipsis">${nombreCorto(a.propietario)||'—'}</td>`
         : '';
@@ -18741,7 +18773,7 @@ function paPedirMotivoPausa(a){
         if(info && info.fecha){
           const cr = CRONO_ITEMS.find(y=>y.actividadId===a.id);
           const subs = ((cr&&cr.subtareas)||[]).filter(y=>!y.pendienteValidacion);
-          const nueva = cronoCalcPronostico(subs, cronoAddWorkdays(a.fechaAsig||cr.fechaInicio, paDiasEnPausa(a)+r.dias), a.responsable, undefined, a);
+          let nueva; window._cronoPausaExtra = r.dias; try{ nueva = cronoCalcPronostico(subs, cronoAddWorkdays(a.fechaAsig||cr.fechaInicio, paDiasEnPausa(a)+r.dias), a.responsable, undefined, a); } finally { window._cronoPausaExtra = 0; }
           h += ` · entrega de esta actividad: ${segIndFmt(info.fecha)} → <b>${segIndFmt(nueva)}</b>`;
         }
       } else h += '<span style="color:var(--dim)">Todavía no hay días que estimar.</span>';
@@ -20291,6 +20323,46 @@ function pdmRenderSemana(name){
   </div>`;
 }
 
+// Pronóstico de entrega de una actividad para su tarjeta: sale del cronograma de subtareas (cronoPronosticoInfo),
+// la misma fecha que se ve en el Panel de actividades y en el detalle del cronograma.
+function pdmPronosticoHTML(a){
+  try{
+    if(!a || ['Terminado','Cancelada','En revisión','Terminado (máximo avance)'].indexOf(a.estatus)>=0) return '';
+    const cr = CRONO_ITEMS.find(x=>x.actividadId===a.id);
+    const info = cr ? cronoPronosticoInfo(a, cr) : null;
+    if(!info || !info.fecha){
+      return a.estatus==='En progreso' ? `<span style="color:var(--dim)" title="Esta actividad todavía no tiene subtareas en el cronograma, por eso no hay pronóstico">📅 Pronóstico: sin subtareas</span>` : '';
+    }
+    const tarde = a.fechaTermino && info.fecha > a.fechaTermino;
+    const dif = tarde ? Math.max(1, (paWorkdays(a.fechaTermino, info.fecha)||1) - 1) : 0;
+    const col = !a.fechaTermino ? 'var(--text)' : (tarde ? 'var(--amber)' : 'var(--green)');
+    const rest = cronoDiasRestantes(info.fecha);
+    const causa = info.diasVac ? cronoCausaPronTxt(info, true) : '';
+    const tip = 'Pronóstico de entrega según las subtareas del cronograma'
+      + (a.fechaTermino ? (tarde ? ' · '+dif+' día'+(dif===1?'':'s')+' hábil'+(dif===1?'':'es')+' después del término' : ' · llega a tiempo') : '')
+      + (rest!==null ? ' · '+rest+' día'+(rest===1?'':'s')+' hábil'+(rest===1?'':'es')+' restantes' : '')
+      + (causa ? ' · '+causa : '');
+    return `<span style="font-weight:600;color:${col}" title="${tip.replace(/"/g,'&quot;')}">📅 Pronóstico: ${fmtD(info.fecha)}${tarde?' <span style="font-weight:500">(+'+dif+'d)</span>':''}</span>`
+      + (causa ? `<span style="color:#a56cf0;font-size:9.5px" title="${tip.replace(/"/g,'&quot;')}">${causa}</span>` : '');
+  }catch(e){ console.warn('pdmPronosticoHTML', e); return ''; }
+}
+// Vuelve a pintar la tarjeta abierta (si hay una) cuando cambian el cronograma o la actividad
+let _pdmRefT = null;
+function pdmRefrescarSiAbierto(){
+  clearTimeout(_pdmRefT);
+  _pdmRefT = setTimeout(()=>{
+    try{
+      const m = document.getElementById('pdmModal');
+      if(!m || !m.classList.contains('open')) return;
+      const nm = (document.getElementById('pdmName')||{}).dataset;
+      if(!nm || !nm.fullname) return;
+      const body = document.getElementById('pdmBody'); const top = body ? body.scrollTop : 0; const off = PDM_SEM_OFF;
+      pdmOpen(nm.fullname);
+      PDM_SEM_OFF = off; try{ pdmRenderSemana(nm.fullname); }catch(e){}
+      if(body) body.scrollTop = top;
+    }catch(e){ console.warn('pdmRefrescar', e); }
+  }, 80);
+}
 function pdmOpen(name){
   const modal  = document.getElementById('pdmModal');
   const avatar = document.getElementById('pdmAvatar');
@@ -20374,6 +20446,7 @@ function pdmOpen(name){
           ${isConect&&a.numBobina?`<span style="font-weight:600;color:var(--text)">Bna #${a.numBobina}</span>`:''}
           ${a.fechaAsig?`<span>Asig: ${fmtD(a.fechaAsig)}</span>`:''}
           ${a.fechaTermino?`<span>Término: ${fmtD(a.fechaTermino)}</span>`:''}
+          ${pdmPronosticoHTML(a)}
         </div>
         ${a.notas?`<div style="font-size:10px;color:var(--muted);margin-top:4px;font-style:italic">📝 ${a.notas}</div>`:''}
         <div class="pdm-act-actions">
