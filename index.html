@@ -5728,7 +5728,8 @@ function renderReporteoView(){
         <span style="font-size:12px;color:var(--dim);transition:transform .2s;transform:rotate(${isOpen?'90':'0'}deg)">▶</span>
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:13px;font-weight:600;color:var(--text)">${a.folio||a.actividad||'Sin folio'}</span>
+            <span style="font-size:13px;font-weight:600;color:var(--text)" title="Folio maestro">${a.folio||a.actividad||'Sin folio'}</span>
+            ${a.identificador ? `<span style="font-size:10px;padding:1px 8px;border-radius:10px;border:1px solid var(--border);color:var(--muted);white-space:nowrap" title="Identificador de esta asignación">🏷 ${planCancelEsc(a.identificador)}</span>` : ''}
             <span style="font-size:10px;padding:1px 6px;border-radius:10px;background:rgba(74,143,212,.12);color:var(--accent)">${a.tipo}</span>
             ${esConectSub && a.numBobina ? `<span style="font-size:10px;padding:1px 6px;border-radius:10px;background:rgba(245,166,35,.12);color:var(--amber);font-weight:600">Bna #${a.numBobina}</span>` : ''}
             ${_pillFoco}
@@ -5740,7 +5741,7 @@ function renderReporteoView(){
             ${_reab ? `<span style="font-size:10px;padding:2px 8px;border-radius:20px;background:rgba(192,132,252,.14);color:#a56cf0;font-weight:600;white-space:nowrap" title="Se cerró en máximo avance y se retomó para completar lo pendiente. Cuenta como una sola entrega.">🔄 Reabierta · ${((a.reapertura.cerrados||[]).length)+1}º tramo</span>` : ''}
             ${_reabEspera ? `<span style="font-size:10px;padding:2px 8px;border-radius:20px;background:rgba(245,166,35,.12);color:var(--amber);font-weight:600;white-space:nowrap">📋 Falta asignar subtareas</span>` : ''}
           </div>
-          <div style="font-size:11px;color:var(--dim);margin-top:2px">${a.proyecto||''} · ${a.responsable?.split(' ').slice(0,2).join(' ')||'—'} · Inicio: ${cronoFmtShort(a.fechaAsig||crono?.fechaInicio)} ${pron?'· Pronóstico: '+cronoFmtShort(pron):''}</div>
+          <div style="font-size:11px;color:var(--dim);margin-top:2px">${a.proyecto||''}${(a.folio && a.actividad) ? ' · '+planCancelEsc(a.actividad) : ''} · ${a.responsable?.split(' ').slice(0,2).join(' ')||'—'} · Inicio: ${cronoFmtShort(a.fechaAsig||crono?.fechaInicio)} ${pron?'· Pronóstico: '+cronoFmtShort(pron):''}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
           <span style="font-size:11px;color:var(--dim)">${avancePct}%</span>
@@ -9692,7 +9693,9 @@ function planBuildHTML() {
     h += '<div></div>';
     week.forEach(function(day) {
       var isToday = day.toISOString().slice(0,10) === todayStr;
-      h += '<div style="font-size:10px;color:' + (isToday?'#2a78d6':'var(--dim)') + ';text-align:center;padding:4px 2px;font-weight:' + (isToday?'700':'400') + '">' + fmtDay(day) + (isToday?' ●':'') + '</div>';
+      var _fh = day.toISOString().slice(0,10), _feH = (typeof FESTIVOS!=='undefined' && FESTIVOS.indexOf(_fh)>=0);
+      h += '<div style="font-size:10px;color:' + (isToday?'#2a78d6':'var(--dim)') + ';text-align:center;padding:4px 2px;font-weight:' + (isToday?'700':'400') + '">' + fmtDay(day) + (isToday?' ●':'')
+        + (_feH ? '<div style="font-size:8.5px;font-weight:700;color:#16a34a;margin-top:1px">🎉 '+planCancelEsc((typeof FEST_LABELS!=='undefined' && FEST_LABELS[_fh]) || 'Día festivo')+'</div>' : '') + '</div>';
     });
     h += '</div>';
 
@@ -9724,6 +9727,9 @@ function planBuildHTML() {
         var _perm = cronoPermisoDia(member, dayStr);
         var _isPerm = !!(_perm && _perm.fr>=1 && !isVac);
         if(_isPerm) isVac = true;
+        // Día festivo (descanso oficial): no hay trabajo; manda sobre vacaciones y permisos
+        var _fest = (typeof FESTIVOS!=='undefined' && FESTIVOS.indexOf(dayStr)>=0) ? ((typeof FEST_LABELS!=='undefined' && FEST_LABELS[dayStr]) || 'Día festivo') : null;
+        if(_fest){ isVac = false; _isPerm = false; dayActs = []; }
         // Día de vacaciones o permiso: no se muestran las actividades de ese día, solo la etiqueta
         if(isVac) dayActs = [];
 
@@ -9732,12 +9738,22 @@ function planBuildHTML() {
         var _vis = isVac ? [] : cronoVisitasDia(member, dayStr);
         if(_vis.length && Math.min(1, _vis.reduce(function(s,v){return s+(v.fr>=1?1:0.5);},0) + (_perm?_perm.fr:0))>=1) dayActs = [];   // visita de día completo: no se pintan las demás actividades ese día
         var _canc = isVac ? [] : planCanceladasDia(member, dayStr);
-        var _paus = isVac ? [] : planPausadasDia(member, dayStr);
+        var _paus = (isVac || _fest) ? [] : planPausadasDia(member, dayStr);
         var isOnly = dayActs.length === 1 && !_canc.length && !_vis.length && !_paus.length;
-        var cellBg = isVac ? 'rgba(155,89,182,.08)' : (dayActs.length===0 && !_canc.length && !_vis.length && !_paus.length) ? cellBg0 : 'transparent';
-        var vacBord = isVac ? 'rgba(155,89,182,.3)' : cellBord;
+        var cellBg = _fest ? 'rgba(34,197,94,.09)' : isVac ? 'rgba(155,89,182,.08)' : (dayActs.length===0 && !_canc.length && !_vis.length && !_paus.length) ? cellBg0 : 'transparent';
+        var vacBord = _fest ? 'rgba(34,197,94,.35)' : isVac ? 'rgba(155,89,182,.3)' : cellBord;
         h += '<div onclick="planCellClick(\'' + member.replace(/\'/g,"\\'") + '\',\'' + dayStr + '\')" style="min-height:54px;border-radius:6px;background:'+cellBg+';border:0.5px solid '+vacBord+';cursor:pointer;overflow:hidden;position:relative">';
-        if(isVac && dayActs.length===0){
+        if(_fest){
+          if(_vis.length || _canc.length){
+            h += '<div style="font-size:8px;color:#16a34a;font-weight:700;padding:2px 4px" title="Descanso oficial">🎉 Festivo: '+planCancelEsc(_fest)+'</div>';
+          } else {
+            h += '<div title="Descanso oficial" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">';
+            h += '<div style="font-size:14px">🎉</div>';
+            h += '<div style="font-size:8px;color:#16a34a;font-weight:700">DÍA FESTIVO</div>';
+            h += '<div style="font-size:8px;color:#4b5563;font-weight:500;text-align:center;padding:0 4px;line-height:1.2">'+planCancelEsc(_fest)+'</div>';
+            h += '</div>';
+          }
+        } else if(isVac && dayActs.length===0){
           h += '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">';
           h += '<div style="font-size:14px">'+(_isPerm?'📋':'🏖')+'</div>';
           h += '<div style="font-size:8px;color:rgba(155,89,182,.8);font-weight:600">'+(_isPerm?'PERMISO':'VACACIONES')+'</div>';
@@ -9824,6 +9840,8 @@ function planBuildHTML() {
   h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(255,255,255,.06)"></div>Sin iniciar</div>';
   h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(226,75,74,.15)"></div>Vencida</div>';
   h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(226,75,74,.5);border-left:3px solid #e24b4a"></div>Cancelada (se marca el día de la cancelación)</div>';
+  h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(34,197,94,.3);border:1px solid rgba(34,197,94,.6)"></div>Día festivo (descanso oficial)</div>';
+  h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(155,89,182,.3);border:1px solid rgba(155,89,182,.6)"></div>Vacaciones / permiso</div>';
   h += '<div style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)"><div style="width:10px;height:10px;border-radius:2px;background:rgba(14,165,183,.5);border-left:3px solid #0ea5b7"></div>Visita / reunión (quita tiempo)</div>';
   h += '<div style="font-size:10px;color:var(--dim);margin-left:auto">Clic en cualquier celda para agregar actividad</div>';
   h += '</div>';
