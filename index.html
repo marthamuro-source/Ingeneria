@@ -18170,15 +18170,28 @@ function paOcupacionPersona(name, rangeStart, rangeEnd){
     const sin = info.filter(x=>x.vent && ds>=x.vent.ini && ds<=x.vent.fin && !x.real[ds] && !(typeof paEnPausaEnFecha==='function' && paEnPausaEnFecha(x.a, ds)));
     if(sin.length){ sin.forEach(x=>sumar(x, rem/sin.length, true)); }
   }
-  // Las actividades de 2 días o menos en el periodo no entran a la distribución (el resto se reparte entre las demás)
-  Object.keys(porAct).forEach(id=>{
+  // Las actividades de 2 días o menos en el periodo no entran a la distribución (el resto se reparte entre las demás).
+  // Excepción: si TODAS las de la persona son de 2 días o menos, se muestran igual (sí trabajó; antes salía "sin actividades").
+  const ids = Object.keys(porAct);
+  const largas = ids.filter(id=>porAct[id].d > PA_OCUP_MIN_DIAS + 1e-6);
+  const usar = largas.length ? largas : ids;
+  out.soloCortas = !largas.length && ids.length>0;
+  out.nCortas = largas.length ? ids.length - largas.length : 0;
+  usar.forEach(id=>{
     const o = porAct[id];
-    if(o.d <= PA_OCUP_MIN_DIAS + 1e-6) return;
     const b = out.byProy[o.p] || (out.byProy[o.p] = {d:0, est:0});
     b.d += o.d; b.est += o.est;
     out.nAct[o.p] = (out.nAct[o.p]||0) + 1;
     out.asig += o.d; out.estTot += o.est;
   });
+  // Diagnóstico: por qué una persona puede salir sin actividades en el periodo
+  const todas = PA_ITEMS.filter(a=>a.responsable===name);
+  out.diag = {
+    total: todas.length,
+    operativas: todas.filter(a=>a.tipo==='Trabajo Operativo').length,
+    sinFecha: todas.filter(a=>a.tipo!=='Trabajo Operativo' && !a.fechaAsig).length,
+    enPeriodo: ids.length
+  };
   return out;
 }
 
@@ -18227,7 +18240,7 @@ function paReporteCargaTodos(period){
       return byProy[b]-byProy[a];
     });
     const nAct = Object.keys(o.nAct).reduce((t,k)=>t+o.nAct[k],0);
-    return { name, total: o.asig, byProy, est, nActProy:o.nAct, nAct, disp:o.disp, estTot:o.estTot, proySort };
+    return { name, total: o.asig, byProy, est, nActProy:o.nAct, nAct, disp:o.disp, estTot:o.estTot, proySort, soloCortas:o.soloCortas, nCortas:o.nCortas, diag:o.diag };
   });
 
   if(!porPersona.some(p=>p.total>0)){
@@ -18250,8 +18263,8 @@ function paReporteCargaTodos(period){
     return out;
   }
   const fd1 = n=>{ n = Math.round(n*10)/10; return String(n); };
-  function barrasHTML(byProy, proySort, total, est, nActP){
-    if(!total) return '<div style="font-size:11px;color:#9aa5b1;padding:6px 0">Sin actividades para distribuir en este período.</div>';
+  function barrasHTML(byProy, proySort, total, est, nActP, vacioTxt){
+    if(!total) return '<div style="font-size:11px;color:#9aa5b1;padding:6px 0">'+(vacioTxt||'Sin actividades para distribuir en este período.')+'</div>';
     const cerrado = cerrarPct(byProy, proySort, total);
     return proySort.map(proy=>{
       const pct2 = Math.round(byProy[proy]/total*100);
@@ -18270,12 +18283,27 @@ function paReporteCargaTodos(period){
     return fd1(asig)+' de '+fd1(disp)+' d hábiles con proyecto ('+Math.round(asig/disp*100)+'%)';
   };
 
+  // Cuando alguien sale vacío, se explica por qué (tener actividades y salir "sin actividades" confundía)
+  const motivoVacio = p=>{
+    const g = p.diag || {};
+    if(!g.total) return 'No tiene actividades asignadas.';
+    const x = [];
+    if(g.operativas) x.push(g.operativas+' de Trabajo Operativo (no entra a este reporte)');
+    if(g.sinFecha) x.push(g.sinFecha+' sin fecha de asignación');
+    const fuera = g.total - g.operativas - g.sinFecha;
+    if(fuera>0) x.push(fuera+' fuera de este período o sin días hábiles disponibles ('+periodoLabel+')');
+    return 'Tiene '+g.total+' actividad'+(g.total===1?'':'es')+' registrada'+(g.total===1?'':'s')+', pero ninguna se distribuye en este período: '+x.join(' · ')+'.';
+  };
+  const notaCortas = p=> p.soloCortas
+    ? '<div style="font-size:9.5px;color:#9aa5b1;margin-top:4px">Todas sus actividades del período ocupan 2 días o menos; se muestran igual.</div>'
+    : (p.nCortas ? '<div style="font-size:9.5px;color:#9aa5b1;margin-top:4px">No incluye '+p.nCortas+' actividad'+(p.nCortas===1?'':'es')+' de 2 días o menos en el período.</div>' : '');
   const personasHTML = porPersona.map(p=>{
     return `<div style="margin:16px 0;padding:14px 16px;background:#f8fafc;border:1px solid #e2eaf3;border-radius:8px;page-break-inside:avoid">
       <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px;gap:10px">
         <div style="font-size:11px;font-weight:700;color:#0f2744;text-transform:uppercase;letter-spacing:.06em">${p.name}</div>
       </div>
-      ${barrasHTML(p.byProy, p.proySort, p.total, p.est, p.nActProy)}
+      ${barrasHTML(p.byProy, p.proySort, p.total, p.est, p.nActProy, motivoVacio(p))}
+      ${notaCortas(p)}
     </div>`;
   }).join('');
 
