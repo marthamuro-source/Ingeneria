@@ -9638,7 +9638,8 @@ function planResumenCambios(weeks, miembros){
   try{ if(typeof bitLoadLocalSiVacio==='function') bitLoadLocalSiVacio(); }catch(e){}
   var wIni = repDateKey(weeks[0][0]), wFin = planUltimoDiaVentana(weeks);
   var hoyK = repDateKey(new Date());
-  var d14 = new Date(wIni+'T00:00:00'); d14.setDate(d14.getDate()-14); var wIni14 = repDateKey(d14);
+  // Lunes de la semana en que empieza el plan: las canceladas y las entregadas solo salen esa semana (una vez)
+  var dl = new Date(wIni+'T00:00:00'); dl.setDate(dl.getDate()-((dl.getDay()+6)%7)); var wIni14 = repDateKey(dl);
   var bit = (typeof BIT_ITEMS!=='undefined' && Array.isArray(BIT_ITEMS)) ? BIT_ITEMS : [];
   var finales = ['Terminado','Terminado (máximo avance)','En revisión'];
   var enMiembros = function(n){ return !!n && miembros.some(function(m){ return m===n; }); };
@@ -9654,14 +9655,23 @@ function planResumenCambios(weeks, miembros){
     var canc = a.estatus==='Cancelada' ? (a.cancelacion||{}) : null;
     var hayCambio = hist.length || pausaActual || evReasig.length || evFechas.length || evReab.length || canc;
     if(!hayCambio) return;
+    var fm0 = paFechasMedicion(a);
     // ¿es de los proyectistas del plan? (actual, o el de antes si fue reasignada)
     var previos = evReasig.map(function(e){ var m = /^Reasignada: (.*) → (.*)$/.exec(e.titulo||''); return m ? m[1] : ''; });
     if(!enMiembros(a.responsable) && !previos.some(enMiembros)) return;
     // ¿entra al periodo del plan?
     var entrega = String(a.fechaEntregaProy||a.fechaReal||'').slice(0,10);
     if(canc){ var cf = String(canc.fecha||canc.en||'').slice(0,10); if(!cf || cf<wIni14 || cf>wFin) return; }
-    else if(finales.indexOf(a.estatus)>=0){ if(!entrega || entrega<wIni14 || entrega>wFin) return; }
-    else { if(a.fechaAsig && a.fechaAsig>wFin) return; }
+    else if(finales.indexOf(a.estatus)>=0){ if(!entrega || entrega<wIni14 || entrega>wFin) return; }   // entregada: sale solo la semana en que se entregó
+    else {
+      // Abierta: se queda en el resumen, plan tras plan, hasta que se entregue por completo. Entra si está en pausa, ya tuvo pausa,
+      // se reabrió, o su fecha quedó reprogramada; una reasignación o un cambio de fecha sueltos solo cuentan si son recientes.
+      var persistente = !!(pausaActual || hist.length || evReab.length || fm0.cambio);
+      if(!persistente){
+        var rec = ev.filter(function(e){ return e.tipo==='reasignada' || e.tipo==='fechas'; }).some(function(e){ return String(e.ts).slice(0,10)>=wIni14; });
+        if(!rec) return;
+      }
+    }
     // Fecha de entrega original: la primera registrada (antes de moverla); si nunca se movió, la vigente
     var fm = paFechasMedicion(a);                 // misma regla que el Panel: programada · vigente · reprogramada
     var orig = fm.programada, vig = fm.vigente;
@@ -9717,7 +9727,7 @@ function planResumenCambios(weeks, miembros){
     var pr = (typeof cronoPronosticoInfo==='function' && !canc && finales.indexOf(a.estatus)<0) ? (function(){ try{ var c = CRONO_ITEMS.find(function(x){ return x.actividadId===a.id; }); return c ? cronoPronosticoInfo(a, c) : null; }catch(e){ return null; } })() : null;
     out.push({a:a, resp:a.responsable||'', orig:orig, vig:vig, ajust:ajust, noImp:noImp, causas:causas, evs:evs, titular:titular, pronF:pronF, veredicto:veredicto, tono:tono, entrega:entrega, pron: pr && pr.fecha ? pr.fecha : null, pronCausa: (pr && pr.diasVac && typeof cronoCausaPronTxt==='function') ? cronoCausaPronTxt(pr, true) : ''});
   });
-  out.sort(function(x,y){ var ix = miembros.indexOf(x.resp), iy = miembros.indexOf(y.resp); if(ix!==iy) return (ix<0?99:ix)-(iy<0?99:iy); return String(x.a.folio||'').localeCompare(String(y.a.folio||'')); });
+  out.sort(function(x,y){ var ix = miembros.indexOf(x.resp), iy = miembros.indexOf(y.resp); if(ix!==iy) return (ix<0?99:ix)-(iy<0?99:iy); var px = x.a.estatus==='En pausa'?0:1, py = y.a.estatus==='En pausa'?0:1; if(px!==py) return px-py; return String(x.a.folio||'').localeCompare(String(y.a.folio||'')); });
   return out;
 }
 function planResumenConteos(l){
@@ -9728,13 +9738,13 @@ function planResumenConteos(l){
   });
   return c;
 }
-var PLAN_RES_LEYENDA = 'Cómo leerlo: la fecha programada es la que se asignó y nunca cambia. La reprogramada es la fecha de término vigente más los días hábiles de pausa; es la que se usa para medir si el proyectista entregó a tiempo. Una fecha movida por reasignación o reacomodo también queda registrada y no se le imputa. Lo que se entregue después de la fecha reprogramada sí es retraso imputable al proyectista.';
+var PLAN_RES_LEYENDA = 'Cómo leerlo: la fecha programada es la que se asignó y nunca cambia. La reprogramada es la fecha de término vigente más los días hábiles de pausa; es la que se usa para medir si el proyectista entregó a tiempo. Una fecha movida por reasignación o reacomodo también queda registrada y no se le imputa. Lo que se entregue después de la fecha reprogramada sí es retraso imputable al proyectista. Cada actividad en pausa o reprogramada se queda en este resumen, plan tras plan, hasta que se entregue por completo.';
 function planResumenHTML(weeks, miembros){
   var l = planResumenCambios(weeks, miembros);
   var h = '<div style="margin-top:18px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);border:0.5px solid var(--border)">';
   h += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">📌 Resumen de cambios del plan</div>';
   if(!l.length){
-    h += '<div style="font-size:11px;color:var(--dim)">Sin pausas, cambios de prioridad, reasignaciones, cancelaciones ni fechas movidas en este plan.</div></div>';
+    h += '<div style="font-size:11px;color:var(--dim)">Sin actividades en pausa, reprogramadas, reasignadas ni canceladas por el momento.</div></div>';
     return h;
   }
   var c = planResumenConteos(l);
@@ -9763,7 +9773,7 @@ function planResumenPDF(weeks, miembros){
   var l = planResumenCambios(weeks, miembros);
   var esc = planCancelEsc;
   var h = '<div style="page-break-inside:avoid;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#0f2744;padding:5px 0 3px;border-bottom:2px solid #0f2744;margin:8px 0 6px">Resumen de cambios del plan</div>';
-  if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin pausas, cambios de prioridad, reasignaciones, cancelaciones ni fechas movidas en este plan.</div></div>'; return h; }
+  if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin actividades en pausa, reprogramadas, reasignadas ni canceladas por el momento.</div></div>'; return h; }
   var c = planResumenConteos(l);
   h += '<div style="font-size:9px;color:#374151;margin-bottom:4px">'+[c.pausa?c.pausa+' con pausa':'', c.prio?c.prio+' con cambio de prioridad':'', c.reas?c.reas+' reasignada'+(c.reas===1?'':'s'):'', c.fechas?c.fechas+' con fechas movidas':'', c.canc?c.canc+' cancelada'+(c.canc===1?'':'s'):''].filter(Boolean).join(' · ')+'</div>';
   h += '<div style="font-size:8.5px;color:#6b7280;margin-bottom:6px;line-height:1.4">'+esc(PLAN_RES_LEYENDA)+'</div></div>';
