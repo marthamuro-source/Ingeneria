@@ -9663,16 +9663,9 @@ function planResumenCambios(weeks, miembros){
     else if(finales.indexOf(a.estatus)>=0){ if(!entrega || entrega<wIni14 || entrega>wFin) return; }
     else { if(a.fechaAsig && a.fechaAsig>wFin) return; }
     // Fecha de entrega original: la primera registrada (antes de moverla); si nunca se movió, la vigente
-    var orig = null;
-    for(var i=0;i<evFechas.length && !orig;i++){ var mm = /Entrega interna:\s*(.+?)\s*→\s*(.+)$/m.exec(evFechas[i].detalle||''); if(mm) orig = planBitFechaISO(mm[1], evFechas[i].ts); }
-    if(!orig){ var asg = ev.filter(function(e){ return e.tipo==='asignada'; })[0]; if(asg){ var m2 = /Entrega interna:\s*([^·\n]+)/.exec(asg.detalle||''); if(m2) orig = planBitFechaISO(m2[1], asg.ts); } }
-    var vig = a.fechaTermino || null;
-    if(!orig) orig = vig;
-    // Días hábiles pausados (incluye lo que pasan por delante en un cambio de prioridad)
-    var pausaDias = (typeof paDiasEnPausa==='function') ? paDiasEnPausa(a) : hist.reduce(function(t,p){ return t+(p.dias||0); },0);
-    var movDias = (orig && vig && vig>orig) ? planDiasHabEntre(orig, vig) : 0;
-    var ajust = vig;
-    if(orig && pausaDias>0){ var porPausa = cronoAddWorkdays(orig, pausaDias); if(!ajust || porPausa>ajust) ajust = porPausa; }
+    var fm = paFechasMedicion(a);                 // misma regla que el Panel: programada · vigente · reprogramada
+    var orig = fm.programada, vig = fm.vigente;
+    var pausaDias = fm.pausaDias, movDias = fm.movDias, ajust = fm.reprogramada;
     var noImp = (orig && ajust && ajust>orig) ? planDiasHabEntre(orig, ajust) : 0;
     // Línea de tiempo de lo que pasó
     var evs = [];
@@ -9701,16 +9694,28 @@ function planResumenCambios(weeks, miembros){
     if(canc){ veredicto = 'Cancelada: no cuenta como entrega tardía ni como devolución.'; tono = 'cancel'; }
     else if(entrega && ajust){
       var tardeDias = entrega>ajust ? planDiasHabEntre(ajust, entrega) : 0;
-      if(tardeDias>0){ veredicto = 'Entregada el '+bitFd(entrega)+', '+tardeDias+' d háb. después de la fecha límite ajustada: ese retraso sí es imputable al proyectista.'; tono = 'tarde'; }
-      else { veredicto = 'Entregada el '+bitFd(entrega)+', dentro de la fecha límite ajustada: sin retraso imputable.'; tono = 'ok'; }
-    } else if(pausaActual){ veredicto = 'En pausa: la fecha límite se recorre mientras esté pausada. El tiempo en pausa no se le carga al proyectista.'; tono = 'pausa'; }
-    else if(noImp>0){ veredicto = 'La fecha se recorrió por causas ajenas al proyectista. Si entrega después de la fecha límite ajustada, ese retraso sí es imputable.'; tono = 'info'; }
-    else { veredicto = 'Sin recorrido de fecha: aplica la fecha de entrega original.'; tono = 'info'; }
+      if(tardeDias>0){ veredicto = 'Entregada el '+bitFd(entrega)+', '+tardeDias+' d háb. después de la fecha reprogramada: ese retraso sí es imputable al proyectista.'; tono = 'tarde'; }
+      else { veredicto = 'Entregada el '+bitFd(entrega)+', dentro de la fecha reprogramada: sin retraso imputable.'; tono = 'ok'; }
+    } else if(pausaActual){ veredicto = 'En pausa: la fecha reprogramada se recorre mientras siga pausada. El tiempo en pausa no se le carga al proyectista.'; tono = 'pausa'; }
+    else if(noImp>0){ veredicto = 'La fecha se recorrió por causas ajenas al proyectista. Si entrega después de la fecha reprogramada, ese retraso sí es imputable.'; tono = 'info'; }
+    else { veredicto = 'Sin recorrido de fecha: aplica la fecha programada.'; tono = 'info'; }
+    // Frase principal (lo que se lee primero): qué pasó, desde cuándo y por qué
+    var fol = 'Folio '+(a.folio||'—');
+    var motTxt = function(m, pri){ var r = m ? String(m) : ''; var pe = (pri && pri.ids && pri.ids.length) ? paPrioridadEtiquetas(pri) : ((pri && pri.items && pri.items.length) ? pri.items.map(function(i){ return i.folio||i.actividad||'—'; }) : []); if(pe.length) r += (r?'; ':'')+'cambio de prioridad: pasa'+(pe.length>1?'n':'')+' por delante '+pe.join(', '); return r || 'motivo no capturado'; };
+    var titular = '';
+    if(pausaActual) titular = fol+' se pausó desde el '+bitFd(a.pausaInicio)+' por '+motTxt(a.pausaMotivo, a.pausaPrioridad)+'.';
+    else if(canc) titular = fol+' se canceló'+((canc.fecha||canc.en)?' el '+bitFd(String(canc.fecha||canc.en).slice(0,10)):'')+' por '+(canc.motivo||'motivo no capturado')+'.';
+    else if(hist.length){ var up = hist[hist.length-1]; titular = fol+' estuvo en pausa del '+bitFd(up.inicio)+' al '+bitFd(up.fin)+' por '+motTxt(up.motivo, up.prioridad)+' y ya se reanudó.'; }
+    else if(evReasig.length){ var er = evReasig[evReasig.length-1], mr = /^Reasignada: (.*) → (.*)$/.exec(er.titulo||''); titular = fol+' se reasignó'+(mr?' de '+bitNombreCorto(mr[1])+' a '+bitNombreCorto(mr[2]):'')+' el '+bitFd(String(er.ts).slice(0,10))+'.'; }
+    else if(evFechas.length){ var ef = evFechas[evFechas.length-1], tf = String(ef.titulo||''); titular = fol+' cambió de fecha el '+bitFd(String(ef.ts).slice(0,10))+(tf.indexOf('·')>=0?' ('+tf.split('·').slice(1).join('·').trim()+')':'')+'.'; }
+    else if(evReab.length) titular = fol+' se reabrió el '+bitFd(String(evReab[evReab.length-1].ts).slice(0,10))+'.';
+    var pronF = null;
+    if(!canc && finales.indexOf(a.estatus)<0){ try{ var cc = CRONO_ITEMS.find(function(x){ return x.actividadId===a.id; }); var pi = cc ? cronoPronosticoInfo(a, cc) : null; if(pi && pi.fecha) pronF = pi.fecha; }catch(e){} if(!pronF) pronF = ajust || vig; }
     var causas = [];
     if(pausaDias>0) causas.push('pausa / prioridad: '+pausaDias+' d háb.');
     if(movDias>0) causas.push('fechas movidas por la coordinación: '+movDias+' d háb.');
     var pr = (typeof cronoPronosticoInfo==='function' && !canc && finales.indexOf(a.estatus)<0) ? (function(){ try{ var c = CRONO_ITEMS.find(function(x){ return x.actividadId===a.id; }); return c ? cronoPronosticoInfo(a, c) : null; }catch(e){ return null; } })() : null;
-    out.push({a:a, resp:a.responsable||'', orig:orig, vig:vig, ajust:ajust, noImp:noImp, causas:causas, evs:evs, veredicto:veredicto, tono:tono, entrega:entrega, pron: pr && pr.fecha ? pr.fecha : null, pronCausa: (pr && pr.diasVac && typeof cronoCausaPronTxt==='function') ? cronoCausaPronTxt(pr, true) : ''});
+    out.push({a:a, resp:a.responsable||'', orig:orig, vig:vig, ajust:ajust, noImp:noImp, causas:causas, evs:evs, titular:titular, pronF:pronF, veredicto:veredicto, tono:tono, entrega:entrega, pron: pr && pr.fecha ? pr.fecha : null, pronCausa: (pr && pr.diasVac && typeof cronoCausaPronTxt==='function') ? cronoCausaPronTxt(pr, true) : ''});
   });
   out.sort(function(x,y){ var ix = miembros.indexOf(x.resp), iy = miembros.indexOf(y.resp); if(ix!==iy) return (ix<0?99:ix)-(iy<0?99:iy); return String(x.a.folio||'').localeCompare(String(y.a.folio||'')); });
   return out;
@@ -9723,8 +9728,7 @@ function planResumenConteos(l){
   });
   return c;
 }
-var PLAN_RES_LEYENDA = 'Cómo leerlo: la fecha límite ajustada es la entrega original más los días hábiles que el proyectista no pudo trabajar (pausa, cambio de prioridad) o que la coordinación le movió (reasignación, fechas movidas). Lo que se entregue después de esa fecha sí es retraso imputable al proyectista.';
-// Versión en pantalla (tema oscuro de la plataforma)
+var PLAN_RES_LEYENDA = 'Cómo leerlo: la fecha programada es la que se asignó y nunca cambia. La reprogramada es la fecha de término vigente más los días hábiles de pausa; es la que se usa para medir si el proyectista entregó a tiempo. Una fecha movida por reasignación o reacomodo también queda registrada y no se le imputa. Lo que se entregue después de la fecha reprogramada sí es retraso imputable al proyectista.';
 function planResumenHTML(weeks, miembros){
   var l = planResumenCambios(weeks, miembros);
   var h = '<div style="margin-top:18px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);border:0.5px solid var(--border)">';
@@ -9742,10 +9746,11 @@ function planResumenHTML(weeks, miembros){
     if(it.resp!==ult){ ult = it.resp; h += '<div style="font-size:11px;font-weight:700;color:var(--text);margin:10px 0 4px">'+planCancelEsc((it.resp?bitNombreCorto(it.resp):'Sin responsable'))+'</div>'; }
     var colV = it.tono==='tarde' ? '#ff6b6b' : it.tono==='ok' ? '#3dd68c' : it.tono==='cancel' ? '#ff8a8a' : it.tono==='pausa' ? '#f5a623' : 'var(--accent)';
     h += '<div style="padding:8px 10px;margin-bottom:6px;border-radius:8px;background:rgba(255,255,255,.03);border-left:3px solid '+colV+'">';
-    h += '<div style="font-size:11px;color:var(--text);line-height:1.45"><b>'+planCancelEsc(a.proyecto||'')+'</b> · <span style="font-family:monospace;color:var(--accent)">'+planCancelEsc(a.folio||'—')+'</span>'+(a.identificador?' · 🏷 '+planCancelEsc(a.identificador):'')+(a.actividad?' · '+planCancelEsc(a.actividad):'')+'</div>';
-    it.evs.forEach(function(e){ h += '<div style="font-size:10.5px;color:var(--dim);margin-top:2px;line-height:1.45">'+e.ico+' '+planCancelEsc(e.txt)+'</div>'; });
+    h += '<div style="font-size:11.5px;color:var(--text);line-height:1.5;font-weight:600">'+planCancelEsc(it.titular||'')+(it.pronF?' <span style="color:var(--accent)">Fecha pronóstico de entrega: '+bitFd(it.pronF)+'.</span>':'')+'</div>';
+    h += '<div style="font-size:10.5px;color:var(--dim);line-height:1.45;margin-top:1px">'+planCancelEsc(a.proyecto||'')+' · <span style="font-family:monospace">'+planCancelEsc(a.folio||'—')+'</span>'+(a.identificador?' · 🏷 '+planCancelEsc(a.identificador):'')+(a.actividad?' · '+planCancelEsc(a.actividad):'')+'</div>';
+    if(it.evs.length>1) it.evs.forEach(function(e){ h += '<div style="font-size:10px;color:var(--dim);margin-top:1px;line-height:1.4">'+e.ico+' '+planCancelEsc(e.txt)+'</div>'; });
     if(it.orig){
-      h += '<div style="font-size:10.5px;color:var(--text);margin-top:5px"><b>Entrega original:</b> '+bitFd(it.orig)+(it.ajust && it.ajust!==it.orig ? ' &nbsp;→&nbsp; <b>Fecha límite ajustada:</b> '+bitFd(it.ajust)+' <span style="color:#b79cf0">(+'+it.noImp+' d háb. no imputable'+(it.causas.length?': '+planCancelEsc(it.causas.join(' · ')):'')+')</span>' : ' · sin recorrido de fecha')+(it.pron?' · <span style="color:var(--dim)">Pronóstico actual: '+bitFd(it.pron)+(it.pronCausa?' ('+planCancelEsc(it.pronCausa)+')':'')+'</span>':'')+'</div>';
+      h += '<div style="font-size:10.5px;color:var(--text);margin-top:5px"><b>Fecha programada:</b> '+bitFd(it.orig)+(it.ajust && it.ajust!==it.orig ? ' &nbsp;→&nbsp; <b>Fecha reprogramada:</b> '+bitFd(it.ajust)+' <span style="color:#b79cf0">(+'+it.noImp+' d háb. no imputable'+(it.causas.length?': '+planCancelEsc(it.causas.join(' · ')):'')+')</span>' : ' · sin recorrido de fecha')+(it.pron?' · <span style="color:var(--dim)">Pronóstico actual: '+bitFd(it.pron)+(it.pronCausa?' ('+planCancelEsc(it.pronCausa)+')':'')+'</span>':'')+'</div>';
     }
     h += '<div style="font-size:10.5px;color:'+colV+';margin-top:3px;font-weight:600">'+planCancelEsc(it.veredicto)+'</div>';
     h += '</div>';
@@ -9765,7 +9770,7 @@ function planResumenPDF(weeks, miembros){
   h += '<table style="width:100%;border-collapse:collapse;font-size:8.5px;margin-bottom:8px"><thead><tr>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:24%">Actividad</th>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:40%">Qué pasó y por qué</th>'
-    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:18%">Entrega original / límite ajustada</th>'
+    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:18%">Programada / reprogramada</th>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:18%">Deslinde</th></tr></thead><tbody>';
   var ult = null;
   l.forEach(function(it){
@@ -9774,8 +9779,8 @@ function planResumenPDF(weeks, miembros){
     var colV = it.tono==='tarde' ? '#b91c1c' : it.tono==='ok' ? '#15803d' : it.tono==='cancel' ? '#b91c1c' : it.tono==='pausa' ? '#b45309' : '#1a4fa0';
     h += '<tr style="page-break-inside:avoid;break-inside:avoid">';
     h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><b>'+esc(a.proyecto||'')+'</b><div style="font-family:monospace;color:#1a4fa0">'+esc(a.folio||'—')+'</div>'+(a.identificador?'<div>&#127991; '+esc(a.identificador)+'</div>':'')+(a.actividad?'<div style="color:#6b7280">'+esc(a.actividad)+'</div>':'')+'</td>';
-    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top">'+it.evs.map(function(e){ return '<div style="margin-bottom:2px">'+e.ico+' '+esc(e.txt)+'</div>'; }).join('')+'</td>';
-    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top">'+(it.orig?'<div>Original: <b>'+bitFd(it.orig)+'</b></div>':'')+(it.ajust && it.ajust!==it.orig?'<div>L&iacute;mite ajustado: <b>'+bitFd(it.ajust)+'</b></div>':'<div style="color:#6b7280">Sin recorrido</div>')+(it.pron?'<div style="color:#6b7280">Pron&oacute;stico: '+bitFd(it.pron)+'</div>':'')+'</td>';
+    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><div style="font-weight:700;color:#0f2744;margin-bottom:2px">'+esc(it.titular||'')+'</div>'+(it.pronF?'<div style="margin-bottom:2px"><b>Fecha pronóstico de entrega: '+bitFd(it.pronF)+'</b></div>':'')+(it.evs.length>1?it.evs.map(function(e){ return '<div style="margin-bottom:1px;color:#6b7280">'+e.ico+' '+esc(e.txt)+'</div>'; }).join(''):'')+'</td>';
+    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top">'+(it.orig?'<div>Programada: <b>'+bitFd(it.orig)+'</b></div>':'')+(it.ajust && it.ajust!==it.orig?'<div>Reprogramada: <b>'+bitFd(it.ajust)+'</b></div>':'<div style="color:#6b7280">Sin recorrido</div>')+(it.pron?'<div style="color:#6b7280">Pron&oacute;stico: '+bitFd(it.pron)+'</div>':'')+'</td>';
     h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top;color:'+colV+'">'+(it.noImp>0?'<div><b>+'+it.noImp+' d h&aacute;b. no imputable</b></div>':'')+(it.causas.length?'<div style="color:#6b7280">'+esc(it.causas.join(' · '))+'</div>':'')+'<div style="margin-top:2px">'+esc(it.veredicto)+'</div></td>';
     h += '</tr>';
   });
@@ -10204,7 +10209,8 @@ function planNotasFilas(a, crItem, cols, fd){
             var pri=(p.prioridad&&p.prioridad.items&&p.prioridad.items.length)?' (se atendi&oacute; '+esc(paPrioridadEtiquetas(p.prioridad).join(', '))+')':'';
             return (p.abierta?'en pausa desde '+fd(p.inicio)+' ('+p.dias+' d&iacute;as h&aacute;b. estimados)':'del '+fd(p.inicio)+' al '+fd(p.fin)+' ('+p.dias+' d&iacute;a'+(p.dias===1?'':'s')+' h&aacute;b.)')+' &mdash; <i>'+(p.motivo?esc(p.motivo):'sin justificaci&oacute;n registrada')+'</i>'+pri;
           }).join('; ');
-          if(pr.original&&pr.nueva&&pr.nueva!==pr.original) nota+='. Entrega original: <b>'+fd(pr.original)+'</b> &rarr; nueva fecha por la pausa: <b>'+fd(pr.nueva)+'</b> (+'+pr.totalDias+' d&iacute;a'+(pr.totalDias===1?'':'s')+' h&aacute;b.)';
+          var _fm=(typeof paFechasMedicion==='function')?paFechasMedicion(a):null;
+          if(_fm && _fm.programada && _fm.reprogramada && _fm.pausaDias>0) nota+='. Fecha programada: <b>'+fd(_fm.programada)+'</b>'+(_fm.vigente&&_fm.vigente!==_fm.programada?' (movida a <b>'+fd(_fm.vigente)+'</b>)':'')+' &rarr; fecha reprogramada por la pausa: <b>'+fd(_fm.reprogramada)+'</b> (+'+_fm.pausaDias+' d&iacute;a'+(_fm.pausaDias===1?'':'s')+' h&aacute;b.)'+(pr.nueva?' &middot; Pron&oacute;stico actual: <b>'+fd(pr.nueva)+'</b>':'');
           else if(pr.totalDias) nota+='. Total pausado: '+pr.totalDias+' d&iacute;a'+(pr.totalDias===1?'':'s')+' h&aacute;b.';
           h+='<tr class="pnota"><td></td><td colspan="'+cols+'">'+nota+'</td></tr>';
         }
@@ -12755,7 +12761,7 @@ function buildPersonEval(p){
       rows.forEach(a=>{
         if(a.estatus==='Terminado'){
           if(a.fechaReal && a.fechaTermino){
-            if(a.fechaReal<=a.fechaTermino) aTiempo++; else tarde++;
+            if(a.fechaReal<=(paFechaLimiteMedicion(a)||a.fechaTermino)) aTiempo++; else tarde++;
           } else aTiempo++;
         } else if(a.estatus==='Sin iniciar'){
           pend++;
@@ -14958,8 +14964,9 @@ function bitOnActividad(a){
       if(a2==='En revisión'){
         let cmp = '';
         if(a.fechaEntregaProy && a.fechaTermino){
-          const tarde = a.fechaEntregaProy > String(a.fechaTermino).slice(0,10) && typeof paDiasHabilesDespues==='function' ? paDiasHabilesDespues(String(a.fechaTermino).slice(0,10), a.fechaEntregaProy) : 0;
-          cmp = tarde>0 ? ' (entregó '+tarde+' día'+(tarde===1?'':'s')+' hábil'+(tarde===1?'':'es')+' después de la entrega interna)' : ' (a tiempo)';
+          const _lim = String(paFechaLimiteMedicion(a)||a.fechaTermino).slice(0,10), _reprog = _lim!==String(a.fechaTermino).slice(0,10);
+          const tarde = a.fechaEntregaProy > _lim && typeof paDiasHabilesDespues==='function' ? paDiasHabilesDespues(_lim, a.fechaEntregaProy) : 0;
+          cmp = tarde>0 ? ' (entregó '+tarde+' día'+(tarde===1?'':'s')+' hábil'+(tarde===1?'':'es')+' después de la '+(_reprog?'fecha reprogramada':'entrega interna')+')' : (_reprog?' (a tiempo, dentro de la fecha reprogramada por pausa)':' (a tiempo)');
         }
         bitLog(a,'revision','Entregada a revisión', 'Entrega del proyectista: '+bitFd(a.fechaEntregaProy)+' · Entrega interna: '+bitFd(a.fechaTermino)+cmp);
       } else if(a2==='Terminado'){
@@ -17509,8 +17516,10 @@ try{ bitSnapAll(); }catch(e){}
 
 
 function paSave(modifiedItem){
+  try{ if(modifiedItem) paAsegurarFechaOrig(modifiedItem); }catch(e){}
   localStorage.setItem('c3ntro_panel_actividades', JSON.stringify(PA_ITEMS));
   try{ if(typeof pdmRefrescarSiAbierto==='function') pdmRefrescarSiAbierto(); }catch(e){}
+  try{ if(modifiedItem) paAsegurarFechaOrig(modifiedItem); else PA_ITEMS.forEach(paAsegurarFechaOrig); }catch(e){}
   // Sync modified item to Supabase
   if(typeof supaSyncActividad==='function'){
     if(modifiedItem){
@@ -17858,18 +17867,19 @@ function paRenderTipo(tipo){
       ? `<td style="color:var(--text);font-size:11px;white-space:nowrap;cursor:pointer" onclick="paInlineDate('${a.id}','fechaAsig','${a.fechaAsig||''}',this)" title="Editar fecha asignación">${fmtD(a.fechaAsig)||'—'}</td>`
       : `<td style="color:var(--text);font-size:11px;white-space:nowrap">${fmtD(a.fechaAsig)||'—'}</td>`;
     const fechaTermTd = (_userRole !== 'proyectista')
-      ? `<td style="color:var(--text);font-size:11px;white-space:nowrap;cursor:pointer" onclick="paInlineDate('${a.id}','fechaTermino','${a.fechaTermino||''}',this)" title="Editar fecha término">${fmtD(a.fechaTermino)||'—'}</td>`
-      : `<td style="color:var(--text);font-size:11px;white-space:nowrap">${fmtD(a.fechaTermino)||'—'}</td>`;
+      ? `<td style="color:var(--text);font-size:11px;white-space:nowrap;cursor:pointer" onclick="paInlineDate('${a.id}','fechaTermino','${a.fechaTermino||''}',this)" title="Editar fecha término">${fmtD(a.fechaTermino)||'—'}${paFechasHTML(a)}</td>`
+      : `<td style="color:var(--text);font-size:11px;white-space:nowrap">${fmtD(a.fechaTermino)||'—'}${paFechasHTML(a)}</td>`;
 
     // ── Fecha Final Real — manual, independiente del estatus ──
     let realBadge = '';
     if(a.fechaReal && a.fechaTermino){
       const real = new Date(a.fechaReal+'T00:00:00');
-      const comp = new Date(a.fechaTermino+'T00:00:00');
-      if(real <= comp) realBadge = `<span style="color:var(--green);font-size:9px;margin-left:5px" title="Entregado a tiempo">✓ A tiempo</span>`;
+      const _lim = paFechaLimiteMedicion(a) || a.fechaTermino;
+      const comp = new Date(_lim+'T00:00:00');
+      if(real <= comp) realBadge = `<span style="color:var(--green);font-size:9px;margin-left:5px" title="${_lim!==a.fechaTermino?'Entregado dentro de la fecha reprogramada (la pausa no se le carga al proyectista)':'Entregado a tiempo'}">✓ A tiempo</span>`;
       else {
-        const diasTarde = paWorkdays(a.fechaTermino, a.fechaReal);
-        realBadge = `<span style="color:var(--red);font-size:9px;margin-left:5px" title="Entregado con retraso">⚠ +${diasTarde}d tarde</span>`;
+        const diasTarde = Math.max(1,(paWorkdays(_lim, a.fechaReal)||1)-1);
+        realBadge = `<span style="color:var(--red);font-size:9px;margin-left:5px" title="Entregado con retraso${_lim!==a.fechaTermino?' respecto a la fecha reprogramada':''}">⚠ +${diasTarde}d tarde</span>`;
       }
     } else if(a.fechaReal && !a.fechaTermino){
       realBadge = `<span style="color:var(--muted);font-size:9px;margin-left:5px">registrado</span>`;
@@ -19149,6 +19159,56 @@ function paEnPausaProyectada(a, ds){
 function paEsEntradaPausa(a, nuevo){ return !!a && nuevo==='En pausa' && a.estatus!=='En pausa'; }
 
 // Resumen de pausas de una actividad (para el plan de trabajo): fechas, motivos, entrega original vs. nueva.
+// ═══ FECHAS DE MEDICIÓN: programada (original, no cambia) · reprogramada (nueva fecha de fin) · pronóstico (estimación) ═══
+// Programada = la fecha de término con la que se asignó. Pausar NO la cambia, y un reacomodo tampoco la pierde: se guarda aparte.
+// Reprogramada = fecha de término vigente + los días hábiles que la actividad estuvo (o va) en pausa. Es la fecha contra la que
+// se mide si el proyectista entregó a tiempo. El pronóstico es solo la estimación del cronograma.
+function paFechaOrigBit(a){                      // fecha original sacada de la bitácora (actividades anteriores a esta función)
+  try{
+    if(typeof BIT_ITEMS==='undefined' || !Array.isArray(BIT_ITEMS) || typeof planBitFechaISO!=='function') return null;
+    var ev = BIT_ITEMS.filter(function(e){ return e.actividadId===a.id; }).sort(function(x,y){ return String(x.ts).localeCompare(String(y.ts)); });
+    var orig = null;
+    for(var i=0;i<ev.length && !orig;i++){ if(ev[i].tipo!=='fechas') continue; var mm = /Entrega interna:\s*(.+?)\s*→\s*(.+)$/m.exec(ev[i].detalle||''); if(mm) orig = planBitFechaISO(mm[1], ev[i].ts); }
+    if(!orig){ var asg = ev.filter(function(e){ return e.tipo==='asignada'; })[0]; if(asg){ var m2 = /Entrega interna:\s*([^·\n]+)/.exec(asg.detalle||''); if(m2) orig = planBitFechaISO(m2[1], asg.ts); } }
+    return orig;
+  }catch(e){ return null; }
+}
+function paFechaProgramada(a){
+  if(!a) return null;
+  if(a.fechaTerminoOrig) return String(a.fechaTerminoOrig).slice(0,10);
+  return paFechaOrigBit(a) || (a.fechaTermino ? String(a.fechaTermino).slice(0,10) : null);
+}
+function paFechasMedicion(a){
+  var prog = paFechaProgramada(a);
+  var vig = a && a.fechaTermino ? String(a.fechaTermino).slice(0,10) : null;
+  var res = null; try{ res = paPausaResumen(a); }catch(e){}
+  var pd = res ? (res.totalDias||0) : 0;
+  var base = vig || prog;
+  var reprog = base ? (pd>0 ? cronoAddWorkdays(base, pd) : base) : null;
+  var movDias = (prog && vig && vig>prog) ? paDiasHabilesDespues(prog, vig) : 0;
+  return {programada:prog, vigente:vig, pausaDias:pd, movDias:movDias, reprogramada:reprog, abierta:!!(res && res.abierta), cambio:!!(prog && reprog && reprog!==prog)};
+}
+function paFechaLimiteMedicion(a){                // contra qué fecha se mide a tiempo / tarde
+  try{ var m = paFechasMedicion(a); return m.reprogramada || (a && a.fechaTermino) || null; }catch(e){ return (a && a.fechaTermino) || null; }
+}
+function paAsegurarFechaOrig(a){                  // se guarda UNA vez: la primera fecha de término que tuvo la actividad
+  try{
+    if(!a || a.fechaTerminoOrig) return;
+    var pv = (typeof BIT_SNAP!=='undefined' && BIT_SNAP[a.id]) ? BIT_SNAP[a.id].fin : '';
+    var o = paFechaOrigBit(a) || (pv && String(pv).slice(0,10)) || (a.fechaTermino ? String(a.fechaTermino).slice(0,10) : '');
+    if(o) a.fechaTerminoOrig = o;
+  }catch(e){}
+}
+function paFechasHTML(a){                          // líneas chicas bajo la fecha de término
+  try{
+    var m = paFechasMedicion(a); if(!m.cambio) return '';
+    var f = function(k){ var d = new Date(k+'T00:00:00'); return isNaN(d)?'—':d.getDate()+'/'+(d.getMonth()+1); };
+    var h = '';
+    if(m.programada && m.vigente && m.vigente!==m.programada) h += '<div style="font-size:9.5px;color:var(--dim)" title="Fecha de término con la que se asignó. Se movió'+(m.movDias?' '+m.movDias+' d háb.':'')+' (reasignación, reacomodo o cambio de fechas)">prog. orig. '+f(m.programada)+'</div>';
+    if(m.pausaDias>0) h += '<div style="font-size:9.5px;color:#a56cf0;font-weight:600" title="Nueva fecha de fin = término '+(m.vigente?f(m.vigente):'')+' + '+m.pausaDias+' d háb. de pausa'+(m.abierta?' (la pausa sigue abierta: se recorre cada día)':'')+'">↻ reprog. '+f(m.reprogramada)+' (+'+m.pausaDias+'d pausa)</div>';
+    return h;
+  }catch(e){ return ''; }
+}
 function paPausaResumen(a){
   if(!a) return null;
   const hist = Array.isArray(a.pausasHistorial) ? a.pausasHistorial.slice() : [];
@@ -20539,7 +20599,20 @@ function pdmRenderSemana(name){
 
 // Pronóstico de entrega de una actividad para su tarjeta: sale del cronograma de subtareas (cronoPronosticoInfo),
 // la misma fecha que se ve en el Panel de actividades y en el detalle del cronograma.
+function pdmFechasRepHTML(a){
+  try{
+    const m = paFechasMedicion(a); if(!m.cambio) return '';
+    const parts = [];
+    if(m.programada && m.vigente && m.vigente!==m.programada) parts.push('<span style="color:var(--dim)" title="Fecha de término con la que se asignó">Programada original: '+fmtD(m.programada)+'</span>');
+    if(m.pausaDias>0) parts.push('<span style="font-weight:600;color:#a56cf0" title="Término '+fmtD(m.vigente)+' + '+m.pausaDias+' d háb. de pausa'+(m.abierta?' (la pausa sigue abierta)':'')+'. Contra esta fecha se mide si entregó a tiempo.">↻ Reprogramada: '+fmtD(m.reprogramada)+' (+'+m.pausaDias+'d pausa)</span>');
+    return parts.join('');
+  }catch(e){ return ''; }
+}
 function pdmPronosticoHTML(a){
+  const _rep = pdmFechasRepHTML(a);
+  return _rep + pdmPronosticoHTML0(a);
+}
+function pdmPronosticoHTML0(a){
   try{
     if(!a || ['Terminado','Cancelada','En revisión','Terminado (máximo avance)'].indexOf(a.estatus)>=0) return '';
     const cr = CRONO_ITEMS.find(x=>x.actividadId===a.id);
@@ -20840,8 +20913,8 @@ function pdmGeneratePDF(period){
 
   // #3 Cumplimiento de fechas
   const conFechaReal  = all.filter(a=>a.estatus==='Terminado'&&a.fechaReal&&a.fechaTermino);
-  const enTiempoActs  = conFechaReal.filter(a=>a.fechaReal<=a.fechaTermino).length;
-  const fueraTiempo   = conFechaReal.filter(a=>a.fechaReal>a.fechaTermino).length;
+  const enTiempoActs  = conFechaReal.filter(a=>a.fechaReal<=(paFechaLimiteMedicion(a)||a.fechaTermino)).length;
+  const fueraTiempo   = conFechaReal.filter(a=>a.fechaReal>(paFechaLimiteMedicion(a)||a.fechaTermino)).length;
   const sinFechaActs  = all.filter(a=>!a.fechaTermino).length;
   const enRiesgoActs  = all.filter(a=>paEsVencida(a, repDateKey(now))).length;
   const pctCumpl = conFechaReal.length ? Math.round(enTiempoActs/conFechaReal.length*100) : 0;
@@ -26153,7 +26226,7 @@ async function paRefreshFromSupabase(){
         fechaAsig:a.fecha_asig||'', fechaTermino:a.fecha_termino||'',
         fechaReal:a.fecha_real||'', numBobina:a.num_bobina||'',
         juegos:a.juegos||'', planosJuego:a.planos_juego||'',
-        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
+        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, fechaTerminoOrig:a.fecha_termino_orig||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
         fechaEntregaProy:a.fecha_entrega_proy||null, devoluciones:a.devoluciones||0,
         createdAt:a.created_at, updatedAt:a.updated_at,
       }));
@@ -27462,7 +27535,7 @@ async function supaLoadAll(){
         fechaAsig:a.fecha_asig||'', fechaTermino:a.fecha_termino||'',
         fechaReal:a.fecha_real||'', numBobina:a.num_bobina||'',
         juegos:a.juegos||'', planosJuego:a.planos_juego||'',
-        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
+        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, fechaTerminoOrig:a.fecha_termino_orig||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
         fechaEntregaProy:a.fecha_entrega_proy||null, devoluciones:a.devoluciones||0,
         createdAt:a.created_at, updatedAt:a.updated_at,
       }));
@@ -28026,7 +28099,7 @@ async function supaSyncActividad(a){
   // Columnas opcionales (se agregan con los SQL de Seguimiento individual / motivo de pausa). Si alguna
   // todavía no existe en Supabase, se omite solo esa y el guardado sigue funcionando.
   window._supaColsFaltan = window._supaColsFaltan || {};
-  const _opt = {fecha_entrega_proy:a.fechaEntregaProy||null, devoluciones:a.devoluciones||0, pausa_motivo:a.pausaMotivo||null, pausa_prioridad:a.pausaPrioridad||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadas_extra:a.jornadasExtra||null, identificador:a.identificador||null};
+  const _opt = {fecha_entrega_proy:a.fechaEntregaProy||null, devoluciones:a.devoluciones||0, pausa_motivo:a.pausaMotivo||null, pausa_prioridad:a.pausaPrioridad||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadas_extra:a.jornadasExtra||null, identificador:a.identificador||null, fecha_termino_orig:a.fechaTerminoOrig||null};
   Object.keys(_opt).forEach(k=>{ if(!window._supaColsFaltan[k]) payload[k] = _opt[k]; });
   try{
     let {error} = await _supa.from('actividades').upsert(payload, {onConflict:'id'});
