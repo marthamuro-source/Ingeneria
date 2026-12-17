@@ -9725,7 +9725,7 @@ function planResumenCambios(weeks, miembros){
     if(pausaDias>0) causas.push('pausa / prioridad: '+pausaDias+' d háb.');
     if(movDias>0) causas.push('fechas movidas por la coordinación: '+movDias+' d háb.');
     var pr = (typeof cronoPronosticoInfo==='function' && !canc && finales.indexOf(a.estatus)<0) ? (function(){ try{ var c = CRONO_ITEMS.find(function(x){ return x.actividadId===a.id; }); return c ? cronoPronosticoInfo(a, c) : null; }catch(e){ return null; } })() : null;
-    out.push({a:a, resp:a.responsable||'', orig:orig, vig:vig, ajust:ajust, noImp:noImp, causas:causas, evs:evs, titular:titular, pronF:pronF, veredicto:veredicto, tono:tono, entrega:entrega, pron: pr && pr.fecha ? pr.fecha : null, pronCausa: (pr && pr.diasVac && typeof cronoCausaPronTxt==='function') ? cronoCausaPronTxt(pr, true) : ''});
+    out.push({a:a, resp:a.responsable||'', orig:orig, vig:vig, ajust:ajust, noImp:noImp, causas:causas, evs:evs, titular:titular, pronF:pronF, pausaD:pausaDias, movD:movDias, veredicto:veredicto, tono:tono, entrega:entrega, pron: pr && pr.fecha ? pr.fecha : null, pronCausa: (pr && pr.diasVac && typeof cronoCausaPronTxt==='function') ? cronoCausaPronTxt(pr, true) : ''});
   });
   out.sort(function(x,y){ var ix = miembros.indexOf(x.resp), iy = miembros.indexOf(y.resp); if(ix!==iy) return (ix<0?99:ix)-(iy<0?99:iy); var px = x.a.estatus==='En pausa'?0:1, py = y.a.estatus==='En pausa'?0:1; if(px!==py) return px-py; return String(x.a.folio||'').localeCompare(String(y.a.folio||'')); });
   return out;
@@ -9738,7 +9738,16 @@ function planResumenConteos(l){
   });
   return c;
 }
-var PLAN_RES_LEYENDA = 'Cómo leerlo: la fecha programada es la que se asignó y nunca cambia. La reprogramada es la fecha de término vigente más los días hábiles de pausa; es la que se usa para medir si el proyectista entregó a tiempo. Una fecha movida por reasignación o reacomodo también queda registrada y no se le imputa. Lo que se entregue después de la fecha reprogramada sí es retraso imputable al proyectista. Cada actividad en pausa o reprogramada se queda en este resumen, plan tras plan, hasta que se entregue por completo.';
+var PLAN_RES_LEYENDA = 'La fecha programada no cambia. La reprogramada suma los días de pausa y es la que mide si hubo retraso imputable. Cada actividad sigue aquí hasta que se entregue.';
+// Texto corto de lo que se recorrió (solo cuando hay recorrido)
+function planResFechasTxt(it){
+  if(!it.orig || !it.ajust || it.ajust===it.orig) return '';
+  var causas = [];
+  if(it.pausaD>0) causas.push('pausa '+it.pausaD+' d');
+  if(it.movD>0) causas.push('fechas movidas '+it.movD+' d');
+  return 'Programada '+bitFd(it.orig)+' → reprogramada '+bitFd(it.ajust)+' (+'+it.noImp+' d háb. no imputable'+(causas.length?': '+causas.join(' · '):'')+')';
+}
+// Versión en pantalla: una frase por actividad, y solo se aclara lo que importa
 function planResumenHTML(weeks, miembros){
   var l = planResumenCambios(weeks, miembros);
   var h = '<div style="margin-top:18px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);border:0.5px solid var(--border)">';
@@ -9747,51 +9756,43 @@ function planResumenHTML(weeks, miembros){
     h += '<div style="font-size:11px;color:var(--dim)">Sin actividades en pausa, reprogramadas, reasignadas ni canceladas por el momento.</div></div>';
     return h;
   }
-  var c = planResumenConteos(l);
-  h += '<div style="font-size:10.5px;color:var(--dim);margin-bottom:8px">'+[c.pausa?'⏸ '+c.pausa+' con pausa':'', c.prio?'🔀 '+c.prio+' con cambio de prioridad':'', c.reas?'🔁 '+c.reas+' reasignada'+(c.reas===1?'':'s'):'', c.fechas?'📅 '+c.fechas+' con fechas movidas':'', c.canc?'🚫 '+c.canc+' cancelada'+(c.canc===1?'':'s'):''].filter(Boolean).join(' · ')+'</div>';
-  h += '<div style="font-size:10px;color:var(--dim);margin-bottom:10px;line-height:1.5">'+planCancelEsc(PLAN_RES_LEYENDA)+'</div>';
+  h += '<div style="font-size:10px;color:var(--dim);margin-bottom:8px;line-height:1.5">'+planCancelEsc(PLAN_RES_LEYENDA)+'</div>';
   var ult = null;
   l.forEach(function(it){
     var a = it.a;
-    if(it.resp!==ult){ ult = it.resp; h += '<div style="font-size:11px;font-weight:700;color:var(--text);margin:10px 0 4px">'+planCancelEsc((it.resp?bitNombreCorto(it.resp):'Sin responsable'))+'</div>'; }
-    var colV = it.tono==='tarde' ? '#ff6b6b' : it.tono==='ok' ? '#3dd68c' : it.tono==='cancel' ? '#ff8a8a' : it.tono==='pausa' ? '#f5a623' : 'var(--accent)';
-    h += '<div style="padding:8px 10px;margin-bottom:6px;border-radius:8px;background:rgba(255,255,255,.03);border-left:3px solid '+colV+'">';
+    if(it.resp!==ult){ ult = it.resp; h += '<div style="font-size:11px;font-weight:700;color:var(--text);margin:8px 0 3px">'+planCancelEsc((it.resp?bitNombreCorto(it.resp):'Sin responsable'))+'</div>'; }
+    var colV = it.tono==='tarde' ? '#ff6b6b' : it.tono==='cancel' ? '#ff8a8a' : it.tono==='pausa' ? '#f5a623' : 'var(--accent)';
+    h += '<div style="padding:6px 10px;margin-bottom:5px;border-radius:8px;background:rgba(255,255,255,.03);border-left:3px solid '+colV+'">';
     h += '<div style="font-size:11.5px;color:var(--text);line-height:1.5;font-weight:600">'+planCancelEsc(it.titular||'')+(it.pronF?' <span style="color:var(--accent)">Fecha pronóstico de entrega: '+bitFd(it.pronF)+'.</span>':'')+'</div>';
     h += '<div style="font-size:10.5px;color:var(--dim);line-height:1.45;margin-top:1px">'+planCancelEsc(a.proyecto||'')+' · <span style="font-family:monospace">'+planCancelEsc(a.folio||'—')+'</span>'+(a.identificador?' · 🏷 '+planCancelEsc(a.identificador):'')+(a.actividad?' · '+planCancelEsc(a.actividad):'')+'</div>';
-    if(it.evs.length>1) it.evs.forEach(function(e){ h += '<div style="font-size:10px;color:var(--dim);margin-top:1px;line-height:1.4">'+e.ico+' '+planCancelEsc(e.txt)+'</div>'; });
-    if(it.orig){
-      h += '<div style="font-size:10.5px;color:var(--text);margin-top:5px"><b>Fecha programada:</b> '+bitFd(it.orig)+(it.ajust && it.ajust!==it.orig ? ' &nbsp;→&nbsp; <b>Fecha reprogramada:</b> '+bitFd(it.ajust)+' <span style="color:#b79cf0">(+'+it.noImp+' d háb. no imputable'+(it.causas.length?': '+planCancelEsc(it.causas.join(' · ')):'')+')</span>' : ' · sin recorrido de fecha')+(it.pron?' · <span style="color:var(--dim)">Pronóstico actual: '+bitFd(it.pron)+(it.pronCausa?' ('+planCancelEsc(it.pronCausa)+')':'')+'</span>':'')+'</div>';
-    }
-    h += '<div style="font-size:10.5px;color:'+colV+';margin-top:3px;font-weight:600">'+planCancelEsc(it.veredicto)+'</div>';
+    var ft = planResFechasTxt(it);
+    if(ft) h += '<div style="font-size:10.5px;color:#b79cf0;margin-top:3px">'+planCancelEsc(ft)+'</div>';
+    if(it.tono==='tarde') h += '<div style="font-size:10.5px;color:'+colV+';margin-top:3px;font-weight:600">'+planCancelEsc(it.veredicto)+'</div>';
     h += '</div>';
   });
   h += '</div>';
   return h;
 }
-// Versión para los PDF (fondo blanco)
+// Versión para los PDF (fondo blanco), tres columnas
 function planResumenPDF(weeks, miembros){
   var l = planResumenCambios(weeks, miembros);
   var esc = planCancelEsc;
   var h = '<div style="page-break-inside:avoid;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#0f2744;padding:5px 0 3px;border-bottom:2px solid #0f2744;margin:8px 0 6px">Resumen de cambios del plan</div>';
   if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin actividades en pausa, reprogramadas, reasignadas ni canceladas por el momento.</div></div>'; return h; }
-  var c = planResumenConteos(l);
-  h += '<div style="font-size:9px;color:#374151;margin-bottom:4px">'+[c.pausa?c.pausa+' con pausa':'', c.prio?c.prio+' con cambio de prioridad':'', c.reas?c.reas+' reasignada'+(c.reas===1?'':'s'):'', c.fechas?c.fechas+' con fechas movidas':'', c.canc?c.canc+' cancelada'+(c.canc===1?'':'s'):''].filter(Boolean).join(' · ')+'</div>';
   h += '<div style="font-size:8.5px;color:#6b7280;margin-bottom:6px;line-height:1.4">'+esc(PLAN_RES_LEYENDA)+'</div></div>';
   h += '<table style="width:100%;border-collapse:collapse;font-size:8.5px;margin-bottom:8px"><thead><tr>'
-    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:24%">Actividad</th>'
-    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:40%">Qué pasó y por qué</th>'
-    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:18%">Programada / reprogramada</th>'
-    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:18%">Deslinde</th></tr></thead><tbody>';
+    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:26%">Actividad</th>'
+    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:46%">Qué pasó</th>'
+    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:28%">Fechas</th></tr></thead><tbody>';
   var ult = null;
   l.forEach(function(it){
     var a = it.a;
-    if(it.resp!==ult){ ult = it.resp; h += '<tr><td colspan="4" style="background:#e8eef7;color:#0f2744;font-weight:700;padding:4px 7px;font-size:9px;border-bottom:1px solid #d5dfeb">'+esc((it.resp?bitNombreCorto(it.resp):'Sin responsable'))+'</td></tr>'; }
-    var colV = it.tono==='tarde' ? '#b91c1c' : it.tono==='ok' ? '#15803d' : it.tono==='cancel' ? '#b91c1c' : it.tono==='pausa' ? '#b45309' : '#1a4fa0';
+    if(it.resp!==ult){ ult = it.resp; h += '<tr><td colspan="3" style="background:#e8eef7;color:#0f2744;font-weight:700;padding:4px 7px;font-size:9px;border-bottom:1px solid #d5dfeb">'+esc((it.resp?bitNombreCorto(it.resp):'Sin responsable'))+'</td></tr>'; }
     h += '<tr style="page-break-inside:avoid;break-inside:avoid">';
     h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><b>'+esc(a.proyecto||'')+'</b><div style="font-family:monospace;color:#1a4fa0">'+esc(a.folio||'—')+'</div>'+(a.identificador?'<div>&#127991; '+esc(a.identificador)+'</div>':'')+(a.actividad?'<div style="color:#6b7280">'+esc(a.actividad)+'</div>':'')+'</td>';
-    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><div style="font-weight:700;color:#0f2744;margin-bottom:2px">'+esc(it.titular||'')+'</div>'+(it.pronF?'<div style="margin-bottom:2px"><b>Fecha pronóstico de entrega: '+bitFd(it.pronF)+'</b></div>':'')+(it.evs.length>1?it.evs.map(function(e){ return '<div style="margin-bottom:1px;color:#6b7280">'+e.ico+' '+esc(e.txt)+'</div>'; }).join(''):'')+'</td>';
-    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top">'+(it.orig?'<div>Programada: <b>'+bitFd(it.orig)+'</b></div>':'')+(it.ajust && it.ajust!==it.orig?'<div>Reprogramada: <b>'+bitFd(it.ajust)+'</b></div>':'<div style="color:#6b7280">Sin recorrido</div>')+(it.pron?'<div style="color:#6b7280">Pron&oacute;stico: '+bitFd(it.pron)+'</div>':'')+'</td>';
-    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top;color:'+colV+'">'+(it.noImp>0?'<div><b>+'+it.noImp+' d h&aacute;b. no imputable</b></div>':'')+(it.causas.length?'<div style="color:#6b7280">'+esc(it.causas.join(' · '))+'</div>':'')+'<div style="margin-top:2px">'+esc(it.veredicto)+'</div></td>';
+    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><div style="font-weight:700;color:#0f2744">'+esc(it.titular||'')+'</div>'+(it.tono==='tarde'?'<div style="color:#b91c1c;font-weight:600;margin-top:2px">'+esc(it.veredicto)+'</div>':'')+'</td>';
+    var ch = it.ajust && it.ajust!==it.orig;
+    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top">'+(it.orig?'<div>Programada: <b>'+bitFd(it.orig)+'</b></div>':'')+(ch?'<div style="color:#6d28d9">Reprogramada: <b>'+bitFd(it.ajust)+'</b> (+'+it.noImp+' d h&aacute;b.)</div>':'')+(it.pronF?'<div style="color:#6b7280">Pron&oacute;stico: '+bitFd(it.pronF)+'</div>':'')+'</td>';
     h += '</tr>';
   });
   h += '</tbody></table>';
