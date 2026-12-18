@@ -9668,18 +9668,20 @@ function planCambiosLunes(weeks, miembros){
   PA_ITEMS.forEach(function(a){
     if(!a || !a.id) return;
     var ev = bit.filter(function(e){ return e.actividadId===a.id; }).sort(function(x,y){ return String(x.ts).localeCompare(String(y.ts)); });
-    var desde = function(e){ return String(e.ts).slice(0,10)>=lunes; };
+    var desde = function(e){ return String(e.ts).slice(0,10)>=PLAN_CAMBIOS_DESDE; };   // acumulado desde el 14 dic: se queda hasta que la actividad se cierre
     var evReasig = ev.filter(function(e){ return e.tipo==='reasignada' && desde(e); });
     var evFechas = ev.filter(function(e){ return e.tipo==='fechas' && desde(e); });
     var evReab = ev.filter(function(e){ return e.tipo==='reapertura' && desde(e); });
     var hist = Array.isArray(a.pausasHistorial) ? a.pausasHistorial : [];
     var pausaAbierta = (a.estatus==='En pausa' && a.pausaInicio) ? a : null;
-    var pausasSem = hist.filter(function(p){ return (p.inicio && p.inicio>=lunes) || (p.fin && p.fin>=lunes); });
+    var pausasSem = hist.filter(function(p){ return (p.inicio && p.inicio>=PLAN_CAMBIOS_DESDE) || (p.fin && p.fin>=PLAN_CAMBIOS_DESDE); });
     var canc = (a.estatus==='Cancelada') ? (a.cancelacion||{}) : null;
     var cancF = canc ? String(canc.fecha||canc.en||'').slice(0,10) : '';
     if(canc && cancF && cancF<lunes) return;                                   // cancelada antes del lunes: no es del plan de esta semana
     var entrega = String(a.fechaEntregaProy||a.fechaReal||'').slice(0,10);
-    if(finales.indexOf(a.estatus)>=0 && entrega && entrega<lunes) return;     // entregada antes del lunes
+    var cerrada = (a.estatus==='Terminado' || a.estatus==='Terminado (máximo avance)');
+    var cierre = String(a.fechaReal||a.fechaEntregaProy||'').slice(0,10);
+    if(cerrada && cierre && cierre<lunes) return;                               // se cerró antes de esta semana: ya no sale
     if(!(pausaAbierta || pausasSem.length || evReasig.length || evFechas.length || evReab.length || canc)) return;
     var previos = evReasig.map(function(e){ var m = /^Reasignada: (.*) → (.*)$/.exec(e.titulo||''); return m ? m[1] : ''; });
     if(!enMiembros(a.responsable) && !previos.some(enMiembros)) return;
@@ -9707,7 +9709,7 @@ function planCambiosLunes(weeks, miembros){
     var vig = fm.vigente;
     var progLunes = vig;
     for(var i=0;i<evFechas.length;i++){ var m1 = /Entrega interna:\s*(.+?)\s*→\s*(.+)$/m.exec(evFechas[i].detalle||''); if(m1){ var o = planBitFechaISO(m1[1], evFechas[i].ts); if(o){ progLunes = o; break; } } }
-    var antes = planPausaDiasAntes(a, lunes);
+    var antes = planPausaDiasAntes(a, PLAN_CAMBIOS_DESDE);
     var repLunes = progLunes ? (antes>0 ? cronoAddWorkdays(progLunes, antes) : progLunes) : null;
     var repHoy = fm.reprogramada;
     var dif = (repLunes && repHoy && repHoy>repLunes) ? planDiasHabEntre(repLunes, repHoy) : 0;
@@ -9720,7 +9722,7 @@ function planCambiosLunes(weeks, miembros){
     if(!canc && finales.indexOf(a.estatus)>=0 && entrega && repHoy && entrega>repHoy){
       tarde = 'Entregada el '+bitFd(entrega)+', '+planDiasHabEntre(repHoy, entrega)+' d háb. después de la fecha de entrega vigente: ese retraso sí es imputable al proyectista.';
     }
-    out.push({a:a, resp:a.responsable||'', cambios:cambios, repLunes:repLunes, repHoy:repHoy, dif:dif, causas:causas, pron:pron, tarde:tarde, abierta:!!pausaAbierta, canc:!!canc, soloReprog:soloReprog && !pausaAbierta && !pausasSem.length});
+    out.push({a:a, resp:a.responsable||'', cambios:cambios, repLunes:repLunes, repHoy:repHoy, dif:dif, causas:causas, pron:pron, tarde:tarde, base:(antes===0 && progLunes===fm.programada)?'comprometida':'del '+bitFd(PLAN_CAMBIOS_DESDE)+':', abierta:!!pausaAbierta, canc:!!canc, soloReprog:soloReprog && !pausaAbierta && !pausasSem.length});
   });
   out.sort(function(x,y){ var ix = miembros.indexOf(x.resp), iy = miembros.indexOf(y.resp); if(ix!==iy) return (ix<0?99:ix)-(iy<0?99:iy); var px = x.abierta?0:1, py = y.abierta?0:1; if(px!==py) return px-py; return String(x.a.folio||'').localeCompare(String(y.a.folio||'')); });
   return {lunes:lunes, items:out};
@@ -9728,6 +9730,13 @@ function planCambiosLunes(weeks, miembros){
 function planCambiosFrases(it){                    // "Folio X se pausó el 16 dic por …; se reasignó …"
   var f = 'Folio '+(it.a.folio||'—')+': '+it.cambios.map(function(c){ return c.t; }).join('; ')+'.';
   return f;
+}
+function planCambiosEntregaTxt(it){                // "Entrega comprometida 18 dic → reprogramada 5 ene (+10 d háb.)"
+  if(it.soloReprog || !(it.dif>0)) return '';
+  return 'entrega '+it.base+' '+bitFd(it.repLunes)+' → reprogramada '+bitFd(it.repHoy)+' (+'+it.dif+' d háb.'+(it.causas.length?': '+it.causas.join(' · '):'')+')';
+}
+function planCambiosPorQue(it){
+  return 'Motivo: '+it.cambios.map(function(c){ return c.t; }).join('; ')+'.';
 }
 function planCambiosFechasTxt(it){
   if(it.soloReprog) return '';
@@ -9738,19 +9747,21 @@ function planCambiosFechasTxt(it){
 function planCambiosHTML(weeks, miembros){
   var r = planCambiosLunes(weeks, miembros), l = r.items;
   var h = '<div style="margin-top:18px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);border:0.5px solid var(--border)">';
-  h += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">📌 Cambios respecto al plan del lunes '+bitFd(r.lunes)+'</div>';
-  if(r.antes){ h += '<div style="font-size:11px;color:var(--dim)">El seguimiento de cambios empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
-  if(!l.length){ h += '<div style="font-size:11px;color:var(--dim)">Sin cambios respecto al plan del lunes.</div></div>'; return h; }
+  h += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">📌 Resumen de movimientos · desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'</div>';
+  if(r.antes){ h += '<div style="font-size:11px;color:var(--dim)">El seguimiento de movimientos empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
+  if(!l.length){ h += '<div style="font-size:11px;color:var(--dim)">Sin movimientos desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'.</div></div>'; return h; }
+  h += '<div style="font-size:10px;color:var(--dim);margin-bottom:6px">Cada actividad se queda aquí, semana tras semana, hasta que se cierra como terminada.</div>';
   var ult = null;
   l.forEach(function(it){
     var a = it.a;
     if(it.resp!==ult){ ult = it.resp; h += '<div style="font-size:11px;font-weight:700;color:var(--text);margin:8px 0 3px">'+planCancelEsc(it.resp?bitNombreCorto(it.resp):'Sin responsable')+'</div>'; }
     var colV = it.tarde ? '#ff6b6b' : it.canc ? '#ff8a8a' : it.abierta ? '#f5a623' : 'var(--accent)';
     h += '<div style="padding:6px 10px;margin-bottom:5px;border-radius:8px;background:rgba(255,255,255,.03);border-left:3px solid '+colV+'">';
-    h += '<div style="font-size:11.5px;color:var(--text);line-height:1.5;font-weight:600">'+planCancelEsc(planCambiosFrases(it))+'</div>';
+    var et = planCambiosEntregaTxt(it);
+    h += '<div style="font-size:11.5px;color:var(--text);line-height:1.5;font-weight:600">'+planCancelEsc(et ? 'Folio '+(a.folio||'—')+': '+et+'.' : planCambiosFrases(it))+'</div>';
+    if(et) h += '<div style="font-size:10.5px;color:var(--text);line-height:1.45;margin-top:1px">'+planCancelEsc(planCambiosPorQue(it))+' <span style="color:#b79cf0">No imputable al proyectista.</span></div>';
     h += '<div style="font-size:10.5px;color:var(--dim);line-height:1.45;margin-top:1px">'+planCancelEsc(a.proyecto||'')+' · <span style="font-family:monospace">'+planCancelEsc(a.folio||'—')+'</span>'+(a.identificador?' · 🏷 '+planCancelEsc(a.identificador):'')+(a.actividad?' · '+planCancelEsc(a.actividad):'')+'</div>';
-    var ft = planCambiosFechasTxt(it);
-    if(ft || it.pron) h += '<div style="font-size:10.5px;color:#b79cf0;margin-top:3px">'+planCancelEsc(ft)+(it.pron?(ft?' ':'')+'Pronóstico de entrega: '+bitFd(it.pron)+'.':'')+'</div>';
+    if(it.pron) h += '<div style="font-size:10.5px;color:#b79cf0;margin-top:3px">Pronóstico de entrega: '+bitFd(it.pron)+'.</div>';
     if(it.tarde) h += '<div style="font-size:10.5px;color:'+colV+';margin-top:3px;font-weight:600">'+planCancelEsc(it.tarde)+'</div>';
     h += '</div>';
   });
@@ -9760,12 +9771,13 @@ function planCambiosHTML(weeks, miembros){
 // Versión para los PDF
 function planCambiosPDF(weeks, miembros){
   var r = planCambiosLunes(weeks, miembros), l = r.items, esc = planCancelEsc;
-  var h = '<div style="page-break-inside:avoid;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#0f2744;padding:5px 0 3px;border-bottom:2px solid #0f2744;margin:8px 0 6px">Cambios respecto al plan del lunes '+bitFd(r.lunes)+'</div>';
-  if(r.antes){ h += '<div style="font-size:9px;color:#6b7280">El seguimiento de cambios empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
-  if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin cambios respecto al plan del lunes.</div></div>'; return h; }
+  var h = '<div style="page-break-inside:avoid;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#0f2744;padding:5px 0 3px;border-bottom:2px solid #0f2744;margin:8px 0 6px">Resumen de movimientos &middot; desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'</div>';
+  if(r.antes){ h += '<div style="font-size:9px;color:#6b7280">El seguimiento de movimientos empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
+  if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin movimientos desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'.</div></div>'; return h; }
+  h += '<div style="font-size:8.5px;color:#6b7280;margin-bottom:4px">Cada actividad se queda aqu&iacute; hasta que se cierra como terminada.</div>';
   h += '</div><table style="width:100%;border-collapse:collapse;font-size:8.5px;margin-bottom:8px"><thead><tr>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:26%">Actividad</th>'
-    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:46%">Qué cambió desde el lunes</th>'
+    +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:46%">Qué pasó y por qué</th>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:28%">Fecha de entrega</th></tr></thead><tbody>';
   var ult = null;
   l.forEach(function(it){
@@ -9773,8 +9785,8 @@ function planCambiosPDF(weeks, miembros){
     if(it.resp!==ult){ ult = it.resp; h += '<tr><td colspan="3" style="background:#e8eef7;color:#0f2744;font-weight:700;padding:4px 7px;font-size:9px;border-bottom:1px solid #d5dfeb">'+esc(it.resp?bitNombreCorto(it.resp):'Sin responsable')+'</td></tr>'; }
     h += '<tr style="page-break-inside:avoid;break-inside:avoid">';
     h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><b>'+esc(a.proyecto||'')+'</b><div style="font-family:monospace;color:#1a4fa0">'+esc(a.folio||'—')+'</div>'+(a.identificador?'<div>&#127991; '+esc(a.identificador)+'</div>':'')+(a.actividad?'<div style="color:#6b7280">'+esc(a.actividad)+'</div>':'')+'</td>';
-    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><div style="font-weight:700;color:#0f2744">'+esc(planCambiosFrases(it))+'</div>'+(it.tarde?'<div style="color:#b91c1c;font-weight:600;margin-top:2px">'+esc(it.tarde)+'</div>':'')+'</td>';
-    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top">'+((it.dif>0 && !it.soloReprog)?'<div>Lunes: <b>'+bitFd(it.repLunes)+'</b></div><div style="color:#6d28d9">Ahora: <b>'+bitFd(it.repHoy)+'</b> (+'+it.dif+' d h&aacute;b.)</div><div style="color:#6b7280">'+esc(it.causas.join(' · '))+'. No imputable.</div>':'')+(it.pron?'<div style="color:#6b7280">Pron&oacute;stico: '+bitFd(it.pron)+'</div>':'')+'</td>';
+    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top"><div style="font-weight:700;color:#0f2744">'+esc(planCambiosEntregaTxt(it) ? 'Folio '+(a.folio||'—')+': '+planCambiosEntregaTxt(it)+'.' : planCambiosFrases(it))+'</div>'+(planCambiosEntregaTxt(it)?'<div style="margin-top:2px">'+esc(planCambiosPorQue(it))+' <span style="color:#6d28d9">No imputable al proyectista.</span></div>':'')+(it.tarde?'<div style="color:#b91c1c;font-weight:600;margin-top:2px">'+esc(it.tarde)+'</div>':'')+'</td>';
+    h += '<td style="padding:5px 7px;border-bottom:1px solid #f0f0f0;vertical-align:top">'+((it.dif>0 && !it.soloReprog)?'<div>'+(it.base==='comprometida'?'Comprometida':'Al '+bitFd(PLAN_CAMBIOS_DESDE))+': <b>'+bitFd(it.repLunes)+'</b></div><div style="color:#6d28d9">Reprogramada: <b>'+bitFd(it.repHoy)+'</b> (+'+it.dif+' d h&aacute;b.)</div>':'')+(it.pron?'<div style="color:#6b7280">Pron&oacute;stico: '+bitFd(it.pron)+'</div>':'')+'</td>';
     h += '</tr>';
   });
   h += '</tbody></table>';
