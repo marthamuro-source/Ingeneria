@@ -2890,12 +2890,16 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
           <div class="pa-field">
             <label>Fecha de término (compromiso)</label>
             <div class="pa-datepicker-wrap">
-              <input type="date" id="paFTermino" class="pa-dateinput">
+              <input type="date" id="paFTermino" class="pa-dateinput" oninput="paFReprogRefresh()" onchange="paFReprogRefresh()">
               <button type="button" class="pa-cal-btn" onclick="document.getElementById('paFTermino').showPicker()" title="Abrir calendario">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
               </button>
             </div>
           </div>
+        </div>
+        <div class="pa-field">
+          <label>Fecha reprogramada <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--dim)">(se calcula sola)</span></label>
+          <div id="paFReprogBox" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);font-size:12px;line-height:1.5;color:var(--text)"></div>
         </div>
         <div class="pa-field">
           <label>Fecha final real (entrega efectiva)</label>
@@ -19152,6 +19156,27 @@ function paEsEntradaPausa(a, nuevo){ return !!a && nuevo==='En pausa' && a.estat
 // Programada = la fecha de término con la que se asignó. Pausar NO la cambia, y un reacomodo tampoco la pierde: se guarda aparte.
 // Reprogramada = fecha de término vigente + los días hábiles que la actividad estuvo (o va) en pausa. Es la fecha contra la que
 // se mide si el proyectista entregó a tiempo. El pronóstico es solo la estimación del cronograma.
+function paFReprogRefresh(){                       // muestra en el formulario la fecha reprogramada (calculada, no se captura)
+  var box = document.getElementById('paFReprogBox'); if(!box) return;
+  var id = (document.getElementById('paModalId')||{}).value;
+  var a = id ? PA_ITEMS.find(function(x){ return x.id===id; }) : null;
+  var t = ((document.getElementById('paFTermino')||{}).value||'').slice(0,10);
+  var f = function(k){ var d = new Date(k+'T00:00:00'); return isNaN(d) ? '—' : d.toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'}).replace(/\./g,''); };
+  if(!t){ box.innerHTML = '<span style="color:var(--dim)">Captura la fecha de término (compromiso) para ver aquí la reprogramada.</span>'; return; }
+  if(!a){ box.innerHTML = '<span style="color:var(--dim)">Igual al compromiso ('+f(t)+'). Si la actividad se pausa, aquí se recorre sola: compromiso + los días hábiles de pausa.</span>'; return; }
+  var c = Object.assign({}, a, {fechaTermino:t, fechaTerminoOrig:paFechaProgramada(a)});
+  var m = paFechasMedicion(c);
+  var h = '';
+  if(m.pausaDias>0){
+    h += '<div><b style="color:#a56cf0;font-size:13px">↻ '+f(m.reprogramada)+'</b> <span style="color:var(--dim)">= compromiso '+f(t)+' + '+m.pausaDias+' d háb. de pausa</span></div>';
+    if(m.abierta) h += '<div style="font-size:11px;color:var(--amber)">La pausa sigue abierta: la fecha se recorre un día hábil por cada día que continúe.</div>';
+  } else {
+    h += '<div><b style="font-size:13px">'+f(t)+'</b> <span style="color:var(--dim)">· sin reprogramación (igual al compromiso)</span></div>';
+  }
+  if(m.programada && m.programada!==t) h += '<div style="font-size:11px;color:var(--dim)">Compromiso original: '+f(m.programada)+' — se movió '+(m.movDias||0)+' d háb. (reasignación, reacomodo o cambio de fechas).</div>';
+  h += '<div style="font-size:10.5px;color:var(--dim)">Contra esta fecha se mide si el proyectista entregó a tiempo. La pausa no se le carga.</div>';
+  box.innerHTML = h;
+}
 function paFechaOrigBit(a){                      // fecha original sacada de la bitácora (actividades anteriores a esta función)
   try{
     if(typeof BIT_ITEMS==='undefined' || !Array.isArray(BIT_ITEMS) || typeof planBitFechaISO!=='function') return null;
@@ -19796,6 +19821,7 @@ function paOpenModal(id, preselectedTipo){
   }
   paTipoChange();
   try{ paFolioListRefresh(); paFolioInfoUpdate(); }catch(e){}
+  try{ paFReprogRefresh(); }catch(e){}
   modal.classList.add('open');
   setTimeout(()=>document.getElementById('paFActividad').focus(),100);
 }
