@@ -9632,6 +9632,7 @@ function planBitFechaISO(txt, ts){          // "8 dic" (como lo guarda la bitác
   return best ? repDateKey(best) : null;
 }
 function planDiasHabEntre(a, b){ if(!a || !b || b<=a) return 0; var d = paWorkdays(a, b); return d===null ? 0 : Math.max(0, d-1); }
+var PLAN_CANC_DIAS = 5;                  // una actividad cancelada sale en el resumen hasta 5 días hábiles después de cancelarse
 var PLAN_CAMBIOS_DESDE = '2026-12-14';   // el seguimiento de cambios arranca el lunes 14 dic 2026; lo anterior no se reporta
 function planLunesDe(k){ var d = new Date(k+'T00:00:00'); d.setDate(d.getDate()-((d.getDay()+6)%7)); return repDateKey(d); }
 function planPausaDiasAntes(a, corte){            // días hábiles de pausa acumulados antes del lunes
@@ -9673,7 +9674,7 @@ function planCambiosLunes(weeks, miembros){
     var pausasSem = hist.filter(function(p){ return (p.inicio && p.inicio>=PLAN_CAMBIOS_DESDE) || (p.fin && p.fin>=PLAN_CAMBIOS_DESDE); });
     var canc = (a.estatus==='Cancelada') ? (a.cancelacion||{}) : null;
     var cancF = canc ? String(canc.fecha||canc.en||'').slice(0,10) : '';
-    if(canc && cancF && cancF<lunes) return;                                   // cancelada antes del lunes: no es del plan de esta semana
+    if(canc && cancF && cronoAddWorkdays(cancF, PLAN_CANC_DIAS) < lunes) return;   // ya pasaron 5 días hábiles desde que se canceló: deja de salir
     var entrega = String(paFechaEntrega(a)||a.fechaEntregaProy||a.fechaReal||'').slice(0,10);
     var cerrada = (a.estatus==='Terminado' || a.estatus==='Terminado (máximo avance)');
     var cierre = String(a.fechaReal||a.fechaEntregaProy||'').slice(0,10);
@@ -9748,7 +9749,7 @@ function planCambiosHTML(weeks, miembros){
   h += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">📌 Resumen de movimientos · desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'</div>';
   if(r.antes){ h += '<div style="font-size:11px;color:var(--dim)">El seguimiento de movimientos empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
   if(!l.length){ h += '<div style="font-size:11px;color:var(--dim)">Sin movimientos desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'.</div></div>'; return h; }
-  h += '<div style="font-size:10px;color:var(--dim);margin-bottom:6px">Cada actividad se queda aquí, semana tras semana, hasta que se cierra como terminada.</div>';
+  h += '<div style="font-size:10px;color:var(--dim);margin-bottom:6px">Cada actividad se queda aquí, semana tras semana, hasta que se cierra como terminada. Las canceladas salen hasta 5 días hábiles después de cancelarse.</div>';
   var ult = null;
   l.forEach(function(it){
     var a = it.a;
@@ -9772,7 +9773,7 @@ function planCambiosPDF(weeks, miembros){
   var h = '<div style="page-break-inside:avoid;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#0f2744;padding:5px 0 3px;border-bottom:2px solid #0f2744;margin:8px 0 6px">Resumen de movimientos &middot; desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'</div>';
   if(r.antes){ h += '<div style="font-size:9px;color:#6b7280">El seguimiento de movimientos empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
   if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin movimientos desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'.</div></div>'; return h; }
-  h += '<div style="font-size:8.5px;color:#6b7280;margin-bottom:4px">Cada actividad se queda aqu&iacute; hasta que se cierra como terminada.</div>';
+  h += '<div style="font-size:8.5px;color:#6b7280;margin-bottom:4px">Cada actividad se queda aqu&iacute; hasta que se cierra como terminada. Las canceladas salen hasta 5 d&iacute;as h&aacute;biles despu&eacute;s de cancelarse.</div>';
   h += '</div><table style="width:100%;border-collapse:collapse;font-size:8.5px;margin-bottom:8px"><thead><tr>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:26%">Actividad</th>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:46%">Qué pasó y por qué</th>'
