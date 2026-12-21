@@ -2220,6 +2220,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
       </div>
 
       <!-- Tablero de pendientes: en proceso y por iniciar -->
+      <div id="paImpBanner"></div>
       <div id="paPendientes" style="margin-bottom:18px"></div>
 
       <!-- Filtros y tabla -->
@@ -9679,7 +9680,8 @@ function planCambiosLunes(weeks, miembros){
     var cerrada = (a.estatus==='Terminado' || a.estatus==='Terminado (máximo avance)');
     var cierre = String(a.fechaReal||a.fechaEntregaProy||'').slice(0,10);
     if(cerrada && cierre && cierre<lunes) return;                               // se cerró antes de esta semana: ya no sale
-    if(!(pausaAbierta || pausasSem.length || evReasig.length || evFechas.length || evReab.length || canc)) return;
+    var imp = (a.impedimento && a.impedimento.estado && a.impedimento.desde && a.impedimento.desde>=PLAN_CAMBIOS_DESDE) ? a.impedimento : null;
+    if(!(pausaAbierta || pausasSem.length || evReasig.length || evFechas.length || evReab.length || canc || imp)) return;
     var previos = evReasig.map(function(e){ var m = /^Reasignada: (.*) → (.*)$/.exec(e.titulo||''); return m ? m[1] : ''; });
     if(!enMiembros(a.responsable) && !previos.some(enMiembros)) return;
     // ── Qué cambió (en orden) ──
@@ -9698,6 +9700,13 @@ function planCambiosLunes(weeks, miembros){
       if(!iniciada(e)) cambios.push({f:String(e.ts).slice(0,10), t:'se reprogramó el '+dia+' antes de iniciar ('+[mi?'inicio '+mi[1]+' → '+mi[2]:'', mm?'entrega '+mm[1]+' → '+mm[2]:''].filter(Boolean).join(', ')+'; motivo: '+(mot||'no capturado')+')'});
       else cambios.push({f:String(e.ts).slice(0,10), t:'la fecha de entrega se movió'+(mm?' de '+mm[1]+' a '+mm[2]:'')+' el '+dia+' ('+(mot||'motivo no capturado')+')'});
     });
+    if(imp){
+      var iM = imp.motivo||'motivo no capturado', iF = bitFd(imp.desde), dd = (imp.decision&&imp.decision.ts) ? bitFd(String(imp.decision.ts).slice(0,10)) : '';
+      if(imp.estado==='pendiente') cambios.push({f:imp.desde, t:'el proyectista reportó un impedimento desde el '+iF+' ('+iM+'), pendiente de aprobar'});
+      else if(imp.estado==='aprobado') cambios.push({f:imp.desde, t:'impedimento aprobado'+(dd?' el '+dd:'')+' ('+iM+', desde el '+iF+')'});
+      else if(imp.estado==='rechazado') cambios.push({f:imp.desde, t:'impedimento no aprobado'+(dd?' el '+dd:'')+' ('+iM+'): el atraso no se justifica por esto'});
+      else if(imp.estado==='resuelto') cambios.push({f:imp.desde, t:'impedimento resuelto ('+iM+', desde el '+iF+')'});
+    }
     evReab.forEach(function(e){ cambios.push({f:String(e.ts).slice(0,10), t:'se reabrió el '+bitFd(String(e.ts).slice(0,10))+' para completar lo pendiente'}); });
     if(canc) cambios.push({f:cancF, t:'se canceló'+(cancF?' el '+bitFd(cancF):'')+' por '+(canc.motivo||'motivo no capturado')});
     cambios.sort(function(x,y){ return String(x.f||'').localeCompare(String(y.f||'')); });
@@ -11167,7 +11176,7 @@ function renderCalProyPanelHoy(fecha, repsExistentes){
     </div>`;
   }
 
-  if(esHoy) html += calProyAvisoBloqueadas();
+  if(esHoy) html += calProyAvisoBloqueadas() + paImpPanelProy();
   if(!esHoy){
     html+=`<div style="font-size:12px;color:var(--dim);text-align:center;padding:10px 0">Solo puedes reportar el día de hoy.</div></div>`;
     panel.innerHTML=html;
@@ -11317,7 +11326,7 @@ function renderCalProyPanelHoyGeneral(fecha, repsExistentes, esHoy){
     </div>`;
   }
 
-  if(esHoy) html += calProyAvisoBloqueadas();
+  if(esHoy) html += calProyAvisoBloqueadas() + paImpPanelProy();
   if(!esHoy){
     html+=`<div style="font-size:12px;color:var(--dim);text-align:center;padding:10px 0">Solo puedes reportar el día de hoy.</div></div>`;
     panel.innerHTML=html;
@@ -14832,7 +14841,7 @@ let BIT_CSNAP = {};            // foto de las subtareas por actividad
 let BIT_SEL = null;            // actividad seleccionada en la vista
 let BIT_F = { q:'', resp:'', est:'activas', modo:'proyecto', persona:'', per:'todo', proy:'', qh:'', lim:120 };
 const BIT_ETIQUETAS = ['Indicación','Corrección','Aviso','Interno'];
-const BIT_ICONOS = { rechazo:'⛔', asignada:'📌', inicio:'▶️', avance:'📝', subtarea:'🧩', fechas:'📅', pausa:'⏸', reanudacion:'⏯', revision:'📤', entrega:'✎', terminado:'✅', correccion:'↩️', reapertura:'🔄', cancelacion:'🚫', reactivacion:'♻️', extra:'⏱', visita:'🏢', reasignada:'👤', datos:'✎', nota:'💬', eliminada:'🗑', estatus:'•', base:'🗂' };
+const BIT_ICONOS = { rechazo:'⛔', asignada:'📌', inicio:'▶️', avance:'📝', subtarea:'🧩', fechas:'📅', pausa:'⏸', reanudacion:'⏯', revision:'📤', entrega:'✎', terminado:'✅', correccion:'↩️', reapertura:'🔄', cancelacion:'🚫', reactivacion:'♻️', extra:'⏱', visita:'🏢', reasignada:'👤', datos:'✎', nota:'💬', eliminada:'🗑', estatus:'•', base:'🗂', impedimento:'⚠', impedimento_ok:'✔', impedimento_no:'✖', impedimento_fin:'✅' };
 
 function bitPuedeVer(){ return (typeof _userRole!=='undefined') && (_userRole==='admin' || _userRole==='jefe'); }
 function bitEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -17860,8 +17869,8 @@ function paRenderTipo(tipo){
       ? ` <span style="font-size:9px;color:var(--amber);font-weight:600;white-space:nowrap" title="Días hábiles que lleva en pausa">⏸${_dp}d</span>`
       : (_dp>0 ? ` <span style="font-size:9px;color:var(--dim);white-space:nowrap" title="Total de días hábiles que estuvo en pausa (histórico)">⏸${_dp}d hist.</span>` : '');
     const estatusTd = _puedoEditar
-      ? `<td style="cursor:pointer" onclick="paInlineStatus('${a.id}','${a.estatus||''}',this)" title="Clic para editar estatus"><span class="badge ${sc.cls}">${paEstLabel(a.estatus)}</span>${pausaBadge}</td>`
-      : `<td><span class="badge ${sc.cls}">${paEstLabel(a.estatus)}</span>${pausaBadge}</td>`;
+      ? `<td style="cursor:pointer" onclick="paInlineStatus('${a.id}','${a.estatus||''}',this)" title="Clic para editar estatus"><span class="badge ${sc.cls}">${paEstLabel(a.estatus)}</span>${pausaBadge}${paImpChip(a)}</td>`
+      : `<td><span class="badge ${sc.cls}">${paEstLabel(a.estatus)}</span>${pausaBadge}${paImpChip(a)}</td>`;
     const notasTd = _puedoEditar
       ? `<td style="cursor:pointer;min-width:100px" onclick="paInlineNotas('${a.id}','${notasVal}',this)" title="Clic para editar la nota">${notasDisplay}</td>`
       : `<td style="min-width:100px">${notasDisplay}</td>`;
@@ -18765,6 +18774,7 @@ function paRenderPendientes(){
 
 function renderPanel(){
   paRenderAlerts();
+  try{ paRenderImpedimentos(); }catch(e){ console.warn('paRenderImpedimentos', e); }
   try{ paRenderPendientes(); }catch(e){ console.warn('paRenderPendientes', e); }
 
   // Semáforo — cards clickables
@@ -18927,7 +18937,7 @@ function paPausaElapsed(desde, hasta){
 // ── Justificación obligatoria al pausar una actividad ──
 // Devuelve una promesa: el texto del motivo, o null si se cancela. El motivo queda en a.pausaMotivo
 // mientras dura la pausa y, al reanudar, se guarda en pausasHistorial junto con las fechas.
-function paPedirMotivoPausa(a){
+function paPedirMotivoPausa(a, prefill){
   return new Promise(resolve=>{
     window._paPrioridadTmp = null;
     const old = document.getElementById('paPausaMotivoBg'); if(old) old.remove();
@@ -18997,6 +19007,7 @@ function paPedirMotivoPausa(a){
       est.innerHTML = h;
     };
     txt.addEventListener('input', valida);
+    if(prefill){ txt.value = prefill; valida(); }
     bg.querySelectorAll('.paPrioChk, input[name=paPrioModo]').forEach(e=>e.addEventListener('change', calc));
     bg.querySelectorAll('[data-sug]').forEach(b=>b.addEventListener('click',()=>{
       txt.value = b.getAttribute('data-sug'); valida(); txt.focus();
@@ -19379,6 +19390,166 @@ function paPedirMotivoFecha(a, nIni, nFin){
     setTimeout(function(){ txt.focus(); }, 30);
   });
 }
+// ══════════════════════════════════════════════════════════════════════════
+// IMPEDIMENTOS · el proyectista reporta qué lo detiene (falta de insumos, información del cliente, etc.).
+// Coordinación lo aprueba (y decide si pausa la actividad, que es lo que recorre la fecha reprogramada) o lo rechaza.
+// Estado en a.impedimento = {estado:'pendiente'|'aprobado'|'rechazado'|'resuelto', motivo, nota, desde, ts, por, decision:{...}}
+// ══════════════════════════════════════════════════════════════════════════
+const PA_IMP_MOTIVOS = ['Falta de insumos','Falta de información o respuesta del cliente','Falta de acceso o permisos','Revisión o validación pendiente','Falla técnica o de herramientas','Otro'];
+function paImpAbierto(a){ const i = a && a.impedimento; return !!(i && (i.estado==='pendiente' || i.estado==='aprobado') && ['En progreso','En pausa','Sin iniciar'].includes(a.estatus)); }
+function paImpEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function paImpDias(i){ const hoy = repDateKey(new Date()); return (i && i.desde && i.desde<hoy) ? paDiasHabilesDespues(i.desde, hoy) : 0; }
+function paImpPuedeDecidir(){ return typeof _userRole!=='undefined' && (_userRole==='admin' || _userRole==='jefe'); }
+function paImpChip(a){
+  const i = a && a.impedimento; if(!paImpAbierto(a)) return '';
+  const pend = i.estado==='pendiente';
+  const c = pend ? 'var(--amber)' : 'var(--accent)';
+  const click = paImpPuedeDecidir() ? 'onclick="event.stopPropagation();paImpDecidir(\''+a.id+'\')" style="cursor:pointer;' : 'style="';
+  return ' <span '+click+'display:inline-block;font-size:9.5px;font-weight:600;color:'+c+';border:0.5px solid '+c+';border-radius:10px;padding:0 6px;white-space:nowrap" title="Impedimento: '+paImpEsc(i.motivo||'')+(i.nota?' — '+paImpEsc(i.nota):'')+' (desde '+paImpEsc(i.desde||'')+')">⚠ '+(pend?'impedimento por aprobar':'impedimento aprobado')+'</span>';
+}
+function paImpToast(m){ try{ hoShowToast(m); }catch(e){} }
+function paImpRefrescar(){
+  try{ if(typeof renderPanel==='function' && curView==='panel') renderPanel(); }catch(e){}
+  try{ paRenderImpedimentos(); }catch(e){}
+  try{ if(typeof pdmRefrescarSiAbierto==='function') pdmRefrescarSiAbierto(); }catch(e){}
+  try{ if(typeof renderCalProyPanelHoyRefresh==='function') renderCalProyPanelHoyRefresh(); else if(typeof calProyRefrescar==='function') calProyRefrescar(); }catch(e){}
+  try{ const el = document.getElementById('calProyImpBox'); if(el) el.outerHTML = paImpPanelProy(true); }catch(e){}
+}
+function paImpModal(titulo, cuerpo, botones){
+  const old = document.getElementById('paImpBg'); if(old) old.remove();
+  const bg = document.createElement('div'); bg.id='paImpBg'; bg.className='pa-modal-bg open'; bg.style.zIndex='100001';
+  bg.innerHTML = '<div class="pa-modal" style="max-width:500px;padding:20px 22px;max-height:92vh;overflow:auto" onclick="event.stopPropagation()"><div class="pa-modal-title" style="margin-bottom:10px">'+titulo+'</div>'+cuerpo
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">'+botones+'</div></div>';
+  bg.addEventListener('click',()=>bg.remove());
+  document.body.appendChild(bg); return bg;
+}
+function paImpCard(a){ return '<div style="font-size:12px;color:var(--text);margin-bottom:6px"><b>'+paImpEsc((a.folio||a.actividad||'—'))+'</b>'+(a.identificador?' · <span style="color:var(--dim)">🏷 '+paImpEsc(a.identificador)+'</span>':'')+(a.proyecto?' · '+paImpEsc(a.proyecto):'')+'</div>'; }
+
+// Proyectista (o coordinación) reporta qué detiene la actividad
+function paImpReportar(id){
+  const a = PA_ITEMS.find(x=>x.id===id); if(!a) return;
+  if(paImpAbierto(a)){ return paImpResolver(id); }
+  const bg = paImpModal('⚠ Reportar impedimento',
+    paImpCard(a)
+    +'<div style="font-size:11px;color:var(--dim);margin-bottom:10px">Cuéntanos qué te detiene. Coordinación lo revisa y, si procede, pausa la actividad para que la fecha de entrega se recorra. Mientras no se apruebe, el atraso no se justifica.</div>'
+    +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">'+PA_IMP_MOTIVOS.map(m=>'<button type="button" class="et-act-btn" data-imp="'+paImpEsc(m)+'" style="font-size:10.5px">'+paImpEsc(m)+'</button>').join('')+'</div>'
+    +'<textarea id="paImpNota" rows="3" placeholder="Detalle: qué falta, a quién se le pidió, desde cuándo… (obligatorio si eliges «Otro»)" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px"></textarea>'
+    +'<div style="margin-top:8px;font-size:11px;color:var(--dim)">Desde: <input type="date" id="paImpDesde" value="'+repDateKey(new Date())+'" max="'+repDateKey(new Date())+'" style="background:var(--surface2);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:11px;padding:2px 5px"></div>',
+    '<button type="button" class="et-act-btn" id="paImpCancel">Cancelar</button><button type="button" class="et-act-btn" id="paImpOk" disabled style="background:rgba(245,166,35,.18);color:var(--amber);opacity:.5">⚠ Reportar</button>');
+  let motivo = '';
+  const ok = bg.querySelector('#paImpOk'), nota = bg.querySelector('#paImpNota');
+  const valida = ()=>{ const v = !!motivo && (motivo!=='Otro' || nota.value.trim().length>=3); ok.disabled=!v; ok.style.opacity=v?'1':'.5'; };
+  bg.querySelectorAll('[data-imp]').forEach(b=>b.addEventListener('click',()=>{ motivo=b.getAttribute('data-imp'); bg.querySelectorAll('[data-imp]').forEach(x=>{ x.style.outline = x===b?'1.5px solid var(--accent)':''; }); valida(); }));
+  nota.addEventListener('input', valida);
+  bg.querySelector('#paImpCancel').addEventListener('click',()=>bg.remove());
+  ok.addEventListener('click',()=>{
+    if(ok.disabled) return;
+    const hoy = repDateKey(new Date()); let desde = bg.querySelector('#paImpDesde').value || hoy; if(desde>hoy) desde = hoy;
+    const por = (typeof _miNombre!=='undefined' && _miNombre) ? _miNombre : '';
+    a.impedimento = {estado:'pendiente', motivo, nota: nota.value.trim(), desde, ts: new Date().toISOString(), por};
+    paSave(a);
+    bitLog(a,'impedimento','Impedimento reportado · '+motivo,
+      'Motivo: '+motivo+(a.impedimento.nota?'\nDetalle: '+a.impedimento.nota:'')+'\nDesde: '+desde+'\nReportó: '+por+'\nPendiente de revisión de coordinación.');
+    bg.remove(); paImpToast('Impedimento reportado. Coordinación lo va a revisar.'); paImpRefrescar();
+  });
+}
+
+// Coordinación decide
+function paImpDecidir(id){
+  if(!paImpPuedeDecidir()) return;
+  const a = PA_ITEMS.find(x=>x.id===id); if(!a || !a.impedimento) return;
+  const i = a.impedimento, dias = paImpDias(i);
+  if(i.estado!=='pendiente'){ return paImpResolver(id); }
+  const puedePausar = a.estatus==='En progreso';
+  const bg = paImpModal('⚠ Impedimento reportado',
+    paImpCard(a)
+    +'<div style="border:0.5px solid rgba(245,166,35,.4);background:rgba(245,166,35,.06);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--text);line-height:1.5">'
+    +'<div><b>'+paImpEsc(i.motivo)+'</b></div>'+(i.nota?'<div style="margin-top:3px">'+paImpEsc(i.nota)+'</div>':'')
+    +'<div style="margin-top:5px;font-size:11px;color:var(--dim)">Reportó '+paImpEsc(i.por||'—')+' · desde '+paImpEsc(i.desde||'—')+(dias>0?' · '+dias+' día'+(dias===1?'':'s')+' háb.':'')+'</div></div>'
+    +'<div style="font-size:11px;color:var(--dim);margin:10px 0 6px">Si lo apruebas con pausa, la fecha de entrega se recorre y el resumen del plan lo justifica. Si lo rechazas, el atraso sigue contando al proyectista.</div>'
+    +'<textarea id="paImpDec" rows="2" placeholder="Nota de coordinación (obligatoria al rechazar)" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px"></textarea>',
+    '<button type="button" class="et-act-btn" id="paImpCancel">Cerrar</button>'
+    +'<button type="button" class="et-act-btn" id="paImpNo" style="color:var(--red)">✖ Rechazar</button>'
+    +'<button type="button" class="et-act-btn" id="paImpSi">✔ Aprobar sin pausar</button>'
+    +(puedePausar?'<button type="button" class="et-act-btn" id="paImpSiPausa" style="background:rgba(245,166,35,.18);color:var(--amber)">✔ Aprobar y pausar</button>':''));
+  const nota = ()=>bg.querySelector('#paImpDec').value.trim();
+  const decidir = (estado, extra)=>{
+    const por = (typeof _miNombre!=='undefined' && _miNombre) ? _miNombre : '';
+    a.impedimento = Object.assign({}, i, {estado, decision:{por, ts:new Date().toISOString(), nota:nota(), pausa:!!extra}});
+    const base = 'Motivo: '+i.motivo+(i.nota?'\nDetalle: '+i.nota:'')+'\nDesde: '+i.desde+'\nReportó: '+(i.por||'—')+'\nDecidió: '+por+(nota()?'\nNota de coordinación: '+nota():'');
+    if(estado==='aprobado') bitLog(a,'impedimento_ok','Impedimento aprobado · '+i.motivo, base+(extra?'\nSe pausó la actividad: la fecha reprogramada se recorre mientras siga en pausa.':'\nNo se pausó la actividad: la fecha programada no cambia.'));
+    else bitLog(a,'impedimento_no','Impedimento no aprobado · '+i.motivo, base+'\nEl atraso, si lo hay, no se justifica por este impedimento.');
+  };
+  bg.querySelector('#paImpCancel').addEventListener('click',()=>bg.remove());
+  bg.querySelector('#paImpNo').addEventListener('click',()=>{ if(nota().length<3){ alert('Escribe una nota para rechazar el impedimento.'); return; } decidir('rechazado'); paSave(a); bg.remove(); paImpToast('Impedimento rechazado.'); paImpRefrescar(); });
+  bg.querySelector('#paImpSi').addEventListener('click',()=>{ decidir('aprobado'); paSave(a); bg.remove(); paImpToast('Impedimento aprobado (sin pausa).'); paImpRefrescar(); });
+  const bp = bg.querySelector('#paImpSiPausa');
+  if(bp) bp.addEventListener('click',()=>{
+    bg.remove();
+    paPedirMotivoPausa(a, i.motivo+(i.nota?' — '+i.nota:'')).then(m=>{
+      if(m===null){ paImpToast('No se pausó: el impedimento sigue pendiente.'); return; }
+      window._paMotivoTmp = m; paAplicarEstatus(a,'En pausa'); decidir('aprobado', true); paSave(a);
+      paImpToast('Impedimento aprobado y actividad en pausa.'); paImpRefrescar();
+    });
+  });
+}
+
+// Ya se resolvió (lo cierra el proyectista o coordinación)
+function paImpResolver(id){
+  const a = PA_ITEMS.find(x=>x.id===id); if(!a || !a.impedimento) return;
+  const i = a.impedimento;
+  const bg = paImpModal('⚠ Impedimento abierto',
+    paImpCard(a)
+    +'<div style="font-size:12px;color:var(--text);line-height:1.5"><b>'+paImpEsc(i.motivo)+'</b>'+(i.nota?'<div>'+paImpEsc(i.nota)+'</div>':'')
+    +'<div style="font-size:11px;color:var(--dim);margin-top:4px">Desde '+paImpEsc(i.desde||'—')+' · '+(i.estado==='pendiente'?'pendiente de aprobación':'aprobado')+'</div></div>'
+    +'<textarea id="paImpFin" rows="2" placeholder="¿Cómo se resolvió? (opcional)" style="width:100%;box-sizing:border-box;margin-top:10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px"></textarea>'
+    +(a.estatus==='En pausa'?'<div style="font-size:11px;color:var(--amber);margin-top:6px">La actividad sigue en pausa: coordinación debe reanudarla para que corra el tiempo.</div>':''),
+    '<button type="button" class="et-act-btn" id="paImpCancel">Cerrar</button><button type="button" class="et-act-btn" id="paImpFinOk" style="background:rgba(34,197,94,.15);color:var(--green)">✔ Ya se resolvió</button>');
+  bg.querySelector('#paImpCancel').addEventListener('click',()=>bg.remove());
+  bg.querySelector('#paImpFinOk').addEventListener('click',()=>{
+    const nota = bg.querySelector('#paImpFin').value.trim();
+    const por = (typeof _miNombre!=='undefined' && _miNombre) ? _miNombre : '';
+    a.impedimento = Object.assign({}, i, {estado:'resuelto', fin:{por, ts:new Date().toISOString(), nota}});
+    paSave(a);
+    bitLog(a,'impedimento_fin','Impedimento resuelto · '+i.motivo, 'Motivo: '+i.motivo+'\nDesde: '+i.desde+' · duró '+paImpDias(i)+' día(s) háb.\nCerró: '+por+(nota?'\nCómo se resolvió: '+nota:''));
+    bg.remove(); paImpToast('Impedimento resuelto.'); paImpRefrescar();
+  });
+}
+
+// Aviso en el Panel de actividades (coordinación): impedimentos abiertos
+function paRenderImpedimentos(){
+  const host = document.getElementById('paImpBanner'); if(!host) return;
+  if(!paImpPuedeDecidir()){ host.innerHTML=''; return; }
+  const ab = PA_ITEMS.filter(paImpAbierto).sort((x,y)=>(x.impedimento.estado==='pendiente'?0:1)-(y.impedimento.estado==='pendiente'?0:1) || String(x.impedimento.desde||'').localeCompare(String(y.impedimento.desde||'')));
+  if(!ab.length){ host.innerHTML=''; return; }
+  const nPend = ab.filter(a=>a.impedimento.estado==='pendiente').length;
+  host.innerHTML = '<div style="border:0.5px solid rgba(245,166,35,.45);background:rgba(245,166,35,.07);border-radius:10px;padding:10px 14px;margin-bottom:16px">'
+    +'<div style="font-size:12px;font-weight:700;color:var(--amber);margin-bottom:6px">⚠ Impedimentos reportados · '+nPend+' por aprobar'+(ab.length>nPend?' · '+(ab.length-nPend)+' aprobado'+(ab.length-nPend===1?'':'s'):'')+'</div>'
+    + ab.map(a=>{ const i=a.impedimento, d=paImpDias(i), n=(typeof segIndCorto==='function'?segIndCorto(a.responsable):String(a.responsable||'').split(' ').slice(0,2).join(' '));
+      return '<div onclick="paImpDecidir(\''+a.id+'\')" style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:5px 0;border-top:0.5px solid rgba(245,166,35,.2);cursor:pointer;font-size:12px;color:var(--text)">'
+        +'<span style="font-weight:600">'+paImpEsc(a.folio||a.actividad||'—')+'</span>'+(a.identificador?'<span style="font-size:10.5px;color:var(--dim)">🏷 '+paImpEsc(a.identificador)+'</span>':'')
+        +'<span style="color:var(--dim)">'+paImpEsc(n)+'</span><span style="color:var(--amber)">'+paImpEsc(i.motivo)+'</span>'
+        +'<span style="font-size:10.5px;color:var(--dim)">'+(i.estado==='pendiente'?'por aprobar':'aprobado')+' · '+(d>0?d+' d háb.':'hoy')+'</span></div>'; }).join('')
+    +'</div>';
+}
+
+// Sección del proyectista (reporte diario): sus actividades en curso, con el botón para reportar un impedimento
+function paImpPanelProy(soloContenido){
+  try{
+    const mias = PA_ITEMS.filter(a=>toCanonical(a.responsable||'')===toCanonical(_miNombre||'') && ['En progreso','En pausa'].includes(a.estatus));
+    if(!mias.length) return soloContenido ? '<div id="calProyImpBox"></div>' : '<div id="calProyImpBox"></div>';
+    const filas = mias.map(a=>{
+      const i = a.impedimento; const abierto = paImpAbierto(a);
+      let est = '';
+      if(abierto) est = '<span style="color:'+(i.estado==='pendiente'?'var(--amber)':'var(--accent)')+'">⚠ '+paImpEsc(i.motivo)+' · '+(i.estado==='pendiente'?'en revisión de coordinación':'aprobado por coordinación')+'</span>';
+      else if(i && i.estado==='rechazado' && i.decision) est = '<span style="color:var(--red)">No aprobado: '+paImpEsc(i.decision.nota||i.motivo)+'</span>';
+      return '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 0;border-top:0.5px solid var(--border);font-size:12px"><div style="min-width:0"><b>'+paImpEsc(a.folio||a.actividad||'—')+'</b>'+(a.identificador?' <span style="font-size:10.5px;color:var(--dim)">🏷 '+paImpEsc(a.identificador)+'</span>':'')+(est?'<div style="font-size:11px;margin-top:2px">'+est+'</div>':'')+'</div>'
+        +'<button type="button" class="et-act-btn" onclick="paImpReportar(\''+a.id+'\')" style="font-size:11px;'+(abierto?'':'background:rgba(245,166,35,.12);color:var(--amber)')+'">'+(abierto?'Ver / marcar resuelto':'⚠ Reportar impedimento')+'</button></div>';
+    }).join('');
+    return '<div id="calProyImpBox" style="margin:12px 0 0;padding:10px 12px;border-radius:8px;border:0.5px solid var(--border);background:var(--surface2)"><div style="font-size:11.5px;font-weight:600;color:var(--text);margin-bottom:2px">¿Algo te detiene?</div><div style="font-size:10.5px;color:var(--dim);margin-bottom:4px">Si falta información, insumos o accesos, repórtalo aquí para que quede registrado y coordinación pueda justificarlo.</div>'+filas+'</div>';
+  }catch(e){ return '<div id="calProyImpBox"></div>'; }
+}
+
 function paAsegurarFechaOrig(a){                  // se guarda UNA vez: la primera fecha de término que tuvo la actividad
   try{
     if(!a || a.fechaTerminoOrig) return;
@@ -20112,6 +20283,7 @@ function paGuardar(){
       data.pausasHistorial = Array.isArray(prev.pausasHistorial) ? prev.pausasHistorial.slice() : [];
       data.pausaMotivo = prev.pausaMotivo || null;
       data.pausaPrioridad = prev.pausaPrioridad || null;
+      data.impedimento = prev.impedimento || null;
       data.fechaEntregaProy = prev.fechaEntregaProy || null;
       data.devoluciones = prev.devoluciones || 0;
       data.reapertura = prev.reapertura ? JSON.parse(JSON.stringify(prev.reapertura)) : null;
@@ -26453,7 +26625,7 @@ async function paRefreshFromSupabase(){
         fechaAsig:a.fecha_asig||'', fechaTermino:a.fecha_termino||'',
         fechaReal:a.fecha_real||'', numBobina:a.num_bobina||'',
         juegos:a.juegos||'', planosJuego:a.planos_juego||'',
-        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, fechaTerminoOrig:a.fecha_termino_orig||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
+        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, impedimento:a.impedimento||null, fechaTerminoOrig:a.fecha_termino_orig||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
         fechaEntregaProy:a.fecha_entrega_proy||null, devoluciones:a.devoluciones||0,
         createdAt:a.created_at, updatedAt:a.updated_at,
       }));
@@ -27762,7 +27934,7 @@ async function supaLoadAll(){
         fechaAsig:a.fecha_asig||'', fechaTermino:a.fecha_termino||'',
         fechaReal:a.fecha_real||'', numBobina:a.num_bobina||'',
         juegos:a.juegos||'', planosJuego:a.planos_juego||'',
-        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, fechaTerminoOrig:a.fecha_termino_orig||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
+        pausaInicio:a.pausa_inicio||null, diasEnPausaAcum:a.dias_en_pausa_acum||0, pausasHistorial:a.pausas_historial||[], pausaMotivo:a.pausa_motivo||null, pausaPrioridad:a.pausa_prioridad||null, impedimento:a.impedimento||null, fechaTerminoOrig:a.fecha_termino_orig||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadasExtra:a.jornadas_extra||null,
         fechaEntregaProy:a.fecha_entrega_proy||null, devoluciones:a.devoluciones||0,
         createdAt:a.created_at, updatedAt:a.updated_at,
       }));
@@ -28326,7 +28498,7 @@ async function supaSyncActividad(a){
   // Columnas opcionales (se agregan con los SQL de Seguimiento individual / motivo de pausa). Si alguna
   // todavía no existe en Supabase, se omite solo esa y el guardado sigue funcionando.
   window._supaColsFaltan = window._supaColsFaltan || {};
-  const _opt = {fecha_entrega_proy:a.fechaEntregaProy||null, devoluciones:a.devoluciones||0, pausa_motivo:a.pausaMotivo||null, pausa_prioridad:a.pausaPrioridad||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadas_extra:a.jornadasExtra||null, identificador:a.identificador||null, fecha_termino_orig:a.fechaTerminoOrig||null};
+  const _opt = {fecha_entrega_proy:a.fechaEntregaProy||null, devoluciones:a.devoluciones||0, pausa_motivo:a.pausaMotivo||null, pausa_prioridad:a.pausaPrioridad||null, impedimento:a.impedimento||null, reapertura:a.reapertura||null, cancelacion:a.cancelacion||null, jornadas_extra:a.jornadasExtra||null, identificador:a.identificador||null, fecha_termino_orig:a.fechaTerminoOrig||null};
   Object.keys(_opt).forEach(k=>{ if(!window._supaColsFaltan[k]) payload[k] = _opt[k]; });
   try{
     let {error} = await _supa.from('actividades').upsert(payload, {onConflict:'id'});
