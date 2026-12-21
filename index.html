@@ -9746,9 +9746,9 @@ function planCambiosFechasTxt(it){
 function planCambiosHTML(weeks, miembros){
   var r = planCambiosLunes(weeks, miembros), l = r.items;
   var h = '<div style="margin-top:18px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);border:0.5px solid var(--border)">';
-  h += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">📌 Resumen de movimientos · desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'</div>';
-  if(r.antes){ h += '<div style="font-size:11px;color:var(--dim)">El seguimiento de movimientos empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
-  if(!l.length){ h += '<div style="font-size:11px;color:var(--dim)">Sin movimientos desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'.</div></div>'; return h; }
+  h += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:2px">📌 Resumen de movimientos</div>';
+  if(r.antes) return '';                      // semanas anteriores al arranque del seguimiento: no se muestra el apartado
+  if(!l.length){ h += '<div style="font-size:11px;color:var(--dim)">Sin movimientos.</div></div>'; return h; }
   h += '<div style="font-size:10px;color:var(--dim);margin-bottom:6px">Cada actividad se queda aquí, semana tras semana, hasta que se cierra como terminada. Las canceladas salen hasta 5 días hábiles después de cancelarse.</div>';
   var ult = null;
   l.forEach(function(it){
@@ -9770,9 +9770,9 @@ function planCambiosHTML(weeks, miembros){
 // Versión para los PDF
 function planCambiosPDF(weeks, miembros){
   var r = planCambiosLunes(weeks, miembros), l = r.items, esc = planCancelEsc;
-  var h = '<div style="page-break-inside:avoid;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#0f2744;padding:5px 0 3px;border-bottom:2px solid #0f2744;margin:8px 0 6px">Resumen de movimientos &middot; desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'</div>';
-  if(r.antes){ h += '<div style="font-size:9px;color:#6b7280">El seguimiento de movimientos empieza el lunes '+bitFd(PLAN_CAMBIOS_DESDE)+'; las semanas anteriores no se reportan.</div></div>'; return h; }
-  if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin movimientos desde el '+bitFd(PLAN_CAMBIOS_DESDE)+'.</div></div>'; return h; }
+  var h = '<div style="page-break-inside:avoid;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:#0f2744;padding:5px 0 3px;border-bottom:2px solid #0f2744;margin:8px 0 6px">Resumen de movimientos</div>';
+  if(r.antes) return '';
+  if(!l.length){ h += '<div style="font-size:9px;color:#6b7280">Sin movimientos.</div></div>'; return h; }
   h += '<div style="font-size:8.5px;color:#6b7280;margin-bottom:4px">Cada actividad se queda aqu&iacute; hasta que se cierra como terminada. Las canceladas salen hasta 5 d&iacute;as h&aacute;biles despu&eacute;s de cancelarse.</div>';
   h += '</div><table style="width:100%;border-collapse:collapse;font-size:8.5px;margin-bottom:8px"><thead><tr>'
     +'<th style="background:#0f2744;color:#fff;padding:5px 7px;text-align:left;width:26%">Actividad</th>'
@@ -14963,7 +14963,9 @@ function bitOnActividad(a){
       bitLog(a,'pausa','Puesta en pausa', (a.pausaMotivo?'Motivo: '+a.pausaMotivo:'Sin motivo capturado')+pr);
     } else if(de==='En pausa'){
       const h = (a.pausasHistorial||[]).slice(-1)[0];
-      bitLog(a,'reanudacion','Reanudada'+(a2!=='En progreso'?' → '+a2:''), h ? ('Estuvo '+h.dias+' día'+(h.dias===1?'':'s')+' en pausa'+(h.motivo?' · Motivo: '+h.motivo:'')+((h.fin && h.fin>repDateKey(new Date()))?' · Retoma el trabajo el '+bitFd(h.fin):'')) : '');
+      let _fr = '';
+      try{ const _fm = paFechasMedicion(a); if(_fm.pausaDias>0 && _fm.reprogramada && _fm.programada) _fr = '\nEntrega programada: '+bitFd(_fm.programada)+' → reprogramada: '+bitFd(_fm.reprogramada)+' (+'+_fm.pausaDias+' d háb. por pausa)'; }catch(e){}
+      bitLog(a,'reanudacion','Reanudada'+(a2!=='En progreso'?' → '+a2:''), (h ? ('Estuvo '+h.dias+' día'+(h.dias===1?'':'s')+' en pausa'+(h.motivo?' · Motivo: '+h.motivo:'')+((h.fin && h.fin>repDateKey(new Date()))?' · Retoma el trabajo el '+bitFd(h.fin):'')) : '')+_fr);
     } else if(!bitFinal(de) && bitFinal(a2)){
       if(a2==='En revisión'){
         let cmp = '', _medalla = false;
