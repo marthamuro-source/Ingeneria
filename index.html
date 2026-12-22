@@ -14969,7 +14969,8 @@ function bitOnActividad(a){
       bitLog(a,'reactivacion','Reactivada (estaba cancelada)', 'Nuevo estatus: '+a2);
     } else if(a2==='En pausa'){
       const pr = a.pausaPrioridad && a.pausaPrioridad.ids && a.pausaPrioridad.ids.length ? '\nPasan por delante: '+a.pausaPrioridad.ids.map(id=>{ const b=PA_ITEMS.find(x=>x.id===id); return b?(b.folio||b.actividad):id; }).join(', ') : '';
-      bitLog(a,'pausa','Puesta en pausa', (a.pausaMotivo?'Motivo: '+a.pausaMotivo:'Sin motivo capturado')+pr);
+      const retro = (a.pausaInicio && a.pausaRegistrada && a.pausaInicio<a.pausaRegistrada) ? '\nPausada desde: '+a.pausaInicio.split('-').reverse().join('/')+' (registrada el '+a.pausaRegistrada.split('-').reverse().join('/')+')' : '';
+      bitLog(a,'pausa','Puesta en pausa'+(retro?' (retroactiva)':''), (a.pausaMotivo?'Motivo: '+a.pausaMotivo:'Sin motivo capturado')+retro+pr);
     } else if(de==='En pausa'){
       const h = (a.pausasHistorial||[]).slice(-1)[0];
       let _fr = '';
@@ -18948,6 +18949,11 @@ function paPedirMotivoPausa(a, prefill){
     const nombre = (a && (a.folio || a.actividad)) || 'esta actividad';
     const sug = ['Esperando información del cliente','Cambio de prioridad','Falta de insumos / datos','Pendiente de revisión externa'];
     const hoy = repDateKey(new Date());
+    // la pausa no puede empezar antes de la asignación ni antes de que terminara la pausa anterior
+    const _hist = Array.isArray(a&&a.pausasHistorial) ? a.pausasHistorial : [];
+    let pausaMin = String((a&&a.fechaAsig)||'').slice(0,10);
+    _hist.forEach(h=>{ if(h && h.fin && String(h.fin).slice(0,10)>pausaMin) pausaMin = String(h.fin).slice(0,10); });
+    if(pausaMin>hoy) pausaMin = '';
     const ABIERTA = e=>!['En revisión','Terminado (máximo avance)','Terminado','En pausa','Cancelada'].includes(e);
     const cands = PA_ITEMS.filter(x=>a && x.id!==a.id && x.responsable===a.responsable && ABIERTA(x.estatus)).map(x=>{
       const info = cronoPronosticoInfo(x);
@@ -18966,6 +18972,11 @@ function paPedirMotivoPausa(a, prefill){
       <div style="font-size:11px;color:var(--dim);margin-bottom:12px">Escribe el motivo de la pausa. Quedará registrado junto con los días pausados y aparecerá en el plan de trabajo como justificación del cambio de fecha de entrega.</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${sug.map(t=>`<button type="button" class="et-act-btn" data-sug="${segIndEsc(t)}" style="font-size:10.5px">${segIndEsc(t)}</button>`).join('')}</div>
       <textarea id="paPausaMotivoTxt" rows="3" placeholder="Motivo de la pausa (obligatorio)…" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px;resize:vertical"></textarea>
+      <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text)">
+        <label for="paPausaDesde" style="font-weight:600">Pausada desde</label>
+        <input type="date" id="paPausaDesde" value="${hoy}" max="${hoy}" ${pausaMin?`min="${pausaMin}"`:''} style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:var(--font);font-size:11.5px;padding:3px 6px">
+        <span id="paPausaDesdeHint" style="font-size:10.5px;color:var(--dim)">Hoy. Si ya llevaba días detenida, elige la fecha en que realmente se detuvo.</span>
+      </div>
       <div id="paPrioBox" style="display:none;margin-top:12px;border:0.5px solid rgba(74,143,212,.4);border-radius:8px;padding:10px 12px;background:rgba(74,143,212,.06)">
         <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px">¿Qué actividad(es) va a atender en su lugar?</div>
         <div style="font-size:10.5px;color:var(--dim);margin-bottom:8px">Los días de la pausa se estiman con el pronóstico de lo que elijas y se suman al pronóstico de esta actividad. No es fijo: se va ajustando y, al reanudarla, cuentan los días reales.</div>
@@ -19017,10 +19028,20 @@ function paPedirMotivoPausa(a, prefill){
       if(esPrio) calc();
     }));
     const cerrar = v=>{ bg.remove(); resolve(v); };
-    bg.querySelector('#paPausaCancel').addEventListener('click',()=>{ window._paPrioridadTmp=null; cerrar(null); });
-    bg.addEventListener('click',()=>{ window._paPrioridadTmp=null; cerrar(null); });
+    bg.querySelector('#paPausaCancel').addEventListener('click',()=>{ window._paPrioridadTmp=null; window._paPausaDesdeTmp=null; cerrar(null); });
+    bg.addEventListener('click',()=>{ window._paPrioridadTmp=null; window._paPausaDesdeTmp=null; cerrar(null); });
+    const fDesde = bg.querySelector('#paPausaDesde');
+    const hintD = bg.querySelector('#paPausaDesdeHint');
+    const desdeOk = ()=>{ const f = (fDesde&&fDesde.value)||hoy; return f<=hoy && (!pausaMin || f>=pausaMin); };
+    if(fDesde) fDesde.addEventListener('change', ()=>{
+      const f = fDesde.value||hoy;
+      if(!desdeOk()){ hintD.style.color='var(--red)'; hintD.textContent = f>hoy ? 'No puede ser una fecha futura.' : 'No puede ser antes del '+pausaMin.split('-').reverse().join('/')+' (asignación o fin de la pausa anterior).'; }
+      else { hintD.style.color='var(--dim)'; hintD.textContent = f===hoy ? 'Hoy. Si ya llevaba días detenida, elige la fecha en que realmente se detuvo.' : 'Se registra como pausa retroactiva: los días hábiles se cuentan desde esa fecha.'; }
+    });
     ok.addEventListener('click',()=>{
       const v = txt.value.trim(); if(v.length<5) return;
+      if(!desdeOk()){ alert('La fecha desde la que se pausó no es válida.'+(pausaMin?'\nDebe estar entre el '+pausaMin.split('-').reverse().join('/')+' y hoy.':'\nNo puede ser una fecha futura.')); return; }
+      window._paPausaDesdeTmp = (fDesde && fDesde.value && fDesde.value<hoy) ? fDesde.value : null;
       const ids = esPrio ? sel() : [];
       window._paPrioridadTmp = ids.length ? {ids, modo: ids.length>1 ? modo() : 'secuencia'} : null;
       if(ids.length){
@@ -19709,12 +19730,15 @@ function paAplicarEstatus(a, newEstatus){
     a.pausaPrioridad = null;
   }
   if(newEstatus === 'En pausa'){
-    a.pausaInicio = hoy;
+    const _desde = window._paPausaDesdeTmp;
+    a.pausaInicio = (_desde && /^\d{4}-\d{2}-\d{2}$/.test(_desde) && _desde<hoy) ? _desde : hoy;   // pausa retroactiva: se cuenta desde la fecha elegida
+    a.pausaRegistrada = (a.pausaInicio<hoy) ? hoy : null;
     a.pausaMotivo = (window._paMotivoTmp||'').trim() || null; // justificación capturada en el modal de pausa
     a.pausaPrioridad = window._paPrioridadTmp || null;       // actividades que pasan por delante (cambio de prioridad)
   }
   window._paMotivoTmp = null;
   window._paPrioridadTmp = null;
+  window._paPausaDesdeTmp = null;
   // ── Entrega del proyectista (para Seguimiento individual) ──
   // "En revisión" / "Terminado" = el proyectista ya entregó. La fecha de entrega es la del momento en
   // que pasó a revisión. Si el administrador la regresa a proceso (hubo cambios), esa entrega se
