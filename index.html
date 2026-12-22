@@ -14978,9 +14978,17 @@ function bitOnActividad(a){
       bitLog(a,'reanudacion','Reanudada'+(a2!=='En progreso'?' → '+a2:''), (h ? ('Estuvo '+h.dias+' día'+(h.dias===1?'':'s')+' en pausa'+(h.motivo?' · Motivo: '+h.motivo:'')+((h.fin && h.fin>repDateKey(new Date()))?' · Retoma el trabajo el '+bitFd(h.fin):'')) : '')+_fr);
     } else if(!bitFinal(de) && bitFinal(a2)){
       if(a2==='En revisión'){
-        let cmp = '', _medalla = false;
-        { const _e = paFechaEntrega(a) || a.fechaEntregaProy; if(_e && a.fechaTermino){ const _mr = paMedicionEntrega(a, _e); cmp = ' ('+paMedicionTexto(_mr)+')'; _medalla = _mr.anticipada>0; } }
-        bitLog(a,'revision','Entregada a revisión'+(_medalla?' 🏅':''), 'Entrega del proyectista: '+bitFd(paFechaEntrega(a)||a.fechaEntregaProy)+' · Entrega interna: '+bitFd(a.fechaTermino)+cmp);
+        let cmp = '', _medalla = false, _extra = '';
+        { const _e = paFechaEntrega(a) || a.fechaEntregaProy; if(_e && a.fechaTermino){ const _mr = paMedicionEntrega(a, _e); cmp = ' ('+paMedicionTexto(_mr)+')'; _medalla = _mr.anticipada>0;
+          // Líneas simples para el proyectista (y el correo): si hubo reprogramación, cuál es la nueva fecha, y si entregó en tiempo
+          try{
+            const _prog = _mr.programada, _rep = _mr.reprogramada, _hayRep = !!(_prog && _rep && _rep>_prog);
+            if(_hayRep){ const _pd = _mr.pausaDias||0, _md = _mr.movDias||0, _cs = []; if(_pd>0) _cs.push('+'+_pd+' d háb. por pausa'); if(_md>0) _cs.push('+'+_md+' d háb. por cambio de fecha'); _extra += '\nEntrega programada: '+bitFd(_prog)+' → reprogramada: '+bitFd(_rep)+(_cs.length?' ('+_cs.join(' · ')+')':''); }
+            if(_mr.estado==='a_tiempo') _extra += '\nResultado: ✔ Entregada en tiempo'+((_hayRep && String(_e).slice(0,10)>_prog)?' (dentro de la fecha reprogramada)':'')+(_mr.anticipada>0?' · 🏅 '+_mr.anticipada+' d háb. antes':'');
+            else if(_mr.estado==='retraso') _extra += '\nResultado: Entregada después de la fecha '+(_hayRep?'reprogramada':'programada');
+          }catch(_x){}
+        } }
+        bitLog(a,'revision','Entregada a revisión'+(_medalla?' 🏅':''), 'Entrega del proyectista: '+bitFd(paFechaEntrega(a)||a.fechaEntregaProy)+' · Entrega interna: '+bitFd(a.fechaTermino)+cmp+_extra);
       } else if(a2==='Terminado'){
         bitLog(a,'terminado','Terminada', 'Entrega del proyectista: '+bitFd(a.fechaEntregaProy)+(a.fechaReal?' · Fecha final real: '+bitFd(a.fechaReal):''));
       } else {
