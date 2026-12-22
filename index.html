@@ -15398,7 +15398,7 @@ function bitRenderVista(){
   const porPers = BIT_F.modo==='persona';
   top.innerHTML = `<div><h1>Bitácora</h1><div style="font-size:11.5px;color:var(--dim);margin-top:2px">${porPers?'Historial completo de cada proyectista: todo lo que se le asignó y lo que fue haciendo, en todos sus proyectos, día por día.':'Un hilo por folio maestro: todas sus asignaciones, aunque las trabajen personas distintas, quedan en un solo historial en orden cronológico. Puedes dejar indicaciones.'}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="bit-seg"><button class="${porPers?'':'on'}" onclick="bitModo('proyecto')">📁 Por folio maestro</button><button class="${porPers?'on':''}" onclick="bitModo('persona')">👤 Por proyectista</button></div>
-    ${(typeof _userRole!=='undefined' && _userRole==='admin')?'<button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="corteCfgModal()" title="Reporte diario de avance de las 10 pm: copiar a otra persona (ej. en vacaciones)">✉ Copia del reporte</button>':''}
+    ${(typeof _userRole!=='undefined' && _userRole==='admin')?'<button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="corteCfgModal(\'reporte_diario\')" title="Reporte diario de avance de las 10 pm: copiar a otra persona (ej. en vacaciones)">✉ Copia del reporte</button><button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="corteCfgModal(\'asignaciones\')" title="Correos de asignación (hilos por folio maestro): copiar a otra persona durante un periodo (ej. en vacaciones)">✉ Copia de asignaciones</button>':''}
     ${(typeof _userRole!=='undefined' && _userRole==='admin')?'<button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitUnirFolios()" title="Reunir bajo un mismo folio maestro varias asignaciones que quedaron con folios distintos">🔗 Unir folios</button>':''}
     <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitImprimir()">🖨 Imprimir</button>
     <button class="pa-btn pa-btn-ghost" style="font-size:12px" onclick="bitRecargar()">↻ Actualizar</button></div>`;
@@ -15693,25 +15693,37 @@ async function corteRegistrar(actId){
 
 // ── Copia del reporte a otra persona (por ejemplo cuando estás de vacaciones) ──
 const CORTE_CFG_KEY = 'c3ntro_cfg_reporte_diario';
+// Dos copias configurables: el reporte diario de las 10 pm y los correos de asignación (hilos por folio maestro)
+const CORTE_CFGS = {
+  reporte_diario: { key:'c3ntro_cfg_reporte_diario', titulo:'✉ Copia del Reporte Diario de avance', toast:'Copia del reporte guardada',
+    desc:'El reporte de las 10:00 pm te llega siempre a ti. Aquí eliges si también se copia a alguien más (por ejemplo, mientras estás de vacaciones).',
+    check:'Copiar el reporte a otras personas', sin:'el reporte solo te llega a ti', defCopias:[] },
+  asignaciones: { key:'c3ntro_cfg_asignaciones', titulo:'✉ Copia de los correos de asignación', toast:'Copia de los correos de asignación guardada',
+    desc:'Los correos de cada asignación (inicio, cambios de estatus, entrega y resumen diario) le llegan al proyectista y a ti en copia. Aquí eliges si también se copian a alguien más durante un periodo, por ejemplo a tu jefe mientras estás de vacaciones. Esa persona los recibe en copia oculta (CCO) y deja de recibirlos solo al terminar el periodo.',
+    check:'Copiar los correos de asignación a otras personas', sin:'los correos solo les llegan al proyectista y a ti', defCopias:['sergio.canales@c3ntro.com'] }
+};
+function corteCfgDef(){ return CORTE_CFGS[window._corteCfgClave] || CORTE_CFGS.reporte_diario; }
 const CORTE_CONTACTOS = [['Sergio Canales (jefe)','sergio.canales@c3ntro.com'],['Sergio Daniel Hernández','sergio.hernandez@c3ntro.com'],['Isabel Adriana Roa','isabel.roa@c3ntro.com'],['Llense Omar Torres','omar.torres@c3ntro.com'],['Edgar Daniel Reyes','edgar.reyes@c3ntro.com'],['Jonathan Isidro Hernández','jonathan.hernandez@c3ntro.com'],['Mauricio Garduño','mauricio.garduno@c3ntro.com']];
-function corteCfgVacia(){ return { activa:false, desde:'', hasta:'', copias:[], historial:[] }; }
+function corteCfgVacia(){ return { activa:false, desde:'', hasta:'', copias:(corteCfgDef().defCopias||[]).slice(), historial:[] }; }
 function corteCfgVigente(c){
   const hoy = repDateKey(new Date()); if(!c || !c.activa || !(c.copias||[]).length) return false;
   return (!c.desde || hoy>=c.desde) && (!c.hasta || hoy<=c.hasta);
 }
 async function corteCfgCargar(){
-  let c = null; try{ c = JSON.parse(localStorage.getItem(CORTE_CFG_KEY)||'null'); }catch(e){}
+  let c = null; try{ c = JSON.parse(localStorage.getItem(corteCfgDef().key)||'null'); }catch(e){}
   if(typeof _supa!=='undefined' && _supa && !window._corteCfgFalta){
     try{
-      const { data, error } = await _supa.from('config_correo').select('data').eq('id','reporte_diario').maybeSingle();
+      const { data, error } = await _supa.from('config_correo').select('data').eq('id',window._corteCfgClave||'reporte_diario').maybeSingle();
       if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.message||'')+' '+(error.code||''))) window._corteCfgFalta = true; }
       else if(data && data.data) c = data.data;
     }catch(e){ console.warn('config_correo', e); }
   }
   return Object.assign(corteCfgVacia(), c||{});
 }
-async function corteCfgModal(){
+async function corteCfgModal(clave){
   if(typeof _userRole==='undefined' || _userRole!=='admin') return;
+  window._corteCfgClave = CORTE_CFGS[clave] ? clave : 'reporte_diario';
+  const DEF = corteCfgDef();
   const c = await corteCfgCargar(), esc = bitEsc;
   document.getElementById('corteCfgBg')?.remove();
   const inp = 'background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 9px;color:var(--text);font-family:var(--font);font-size:12px;box-sizing:border-box';
@@ -15719,9 +15731,9 @@ async function corteCfgModal(){
   const conocidos = CORTE_CONTACTOS.map(x=>x[1]), extra = (c.copias||[]).filter(x=>!conocidos.includes(x));
   const bg = document.createElement('div'); bg.id = 'corteCfgBg'; bg.className = 'pa-modal-bg open'; bg.style.zIndex = '100005';
   bg.innerHTML = `<div class="pa-modal" style="max-width:520px;padding:20px 22px;max-height:92vh;overflow:auto" onclick="event.stopPropagation()">
-    <div class="pa-modal-title" style="margin-bottom:2px">✉ Copia del Reporte Diario de avance</div>
-    <div style="font-size:11.5px;color:var(--dim)">El reporte de las 10:00 pm te llega siempre a ti. Aquí eliges si también se copia a alguien más (por ejemplo, mientras estás de vacaciones).</div>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13px;cursor:pointer"><input type="checkbox" id="corteAct" ${c.activa?'checked':''}> <b>Copiar el reporte a otras personas</b></label>
+    <div class="pa-modal-title" style="margin-bottom:2px">${DEF.titulo}</div>
+    <div style="font-size:11.5px;color:var(--dim)">${DEF.desc}</div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13px;cursor:pointer"><input type="checkbox" id="corteAct" ${c.activa?'checked':''}> <b>${DEF.check}</b></label>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:150px"><label style="${lbl}">Desde (opcional)</label><input type="date" id="corteDesde" value="${esc(c.desde||'')}" style="${inp};width:100%"></div>
       <div style="flex:1;min-width:150px"><label style="${lbl}">Hasta (opcional)</label><input type="date" id="corteHasta" value="${esc(c.hasta||'')}" style="${inp};width:100%"></div></div>
     <div style="font-size:10.5px;color:var(--dim);margin-top:4px">Con fechas, se enciende y se apaga solo. Sin fechas, queda encendido hasta que lo apagues.</div>
@@ -15741,7 +15753,7 @@ async function corteCfgModal(){
   window._corteLeer = leer;
   const pinta = ()=>{ const v = leer(), el = document.getElementById('corteEstado'); if(!el) return;
     const vig = corteCfgVigente(v), hoy = repDateKey(new Date());
-    el.innerHTML = !v.activa ? '⏸ <b>Apagado:</b> el reporte solo te llega a ti.' : !v.copias.length ? '⚠️ Está encendido pero no hay a quién copiar.' :
+    el.innerHTML = !v.activa ? '⏸ <b>Apagado:</b> '+DEF.sin+'.' : !v.copias.length ? '⚠️ Está encendido pero no hay a quién copiar.' :
       vig ? '✅ <b>Activo hoy:</b> se copiará a '+esc(v.copias.join(', '))+'.' : (v.desde && hoy<v.desde ? '🕒 <b>Programado:</b> empieza a copiar el '+esc(v.desde)+'.' : '⏸ <b>Fuera de fechas:</b> ya terminó el '+esc(v.hasta)+'; no se copia.'); };
   bg.querySelectorAll('input').forEach(i=>{ i.oninput = pinta; i.onchange = pinta; }); pinta();
 }
@@ -15754,15 +15766,15 @@ async function corteCfgGuardar(){
   const ant = await corteCfgCargar();
   const txt = (v.activa ? 'Encendido' : 'Apagado') + (v.copias.length ? ' · copia a '+v.copias.join(', ') : '') + (v.desde||v.hasta ? ' · '+(v.desde||'…')+' a '+(v.hasta||'…') : '');
   const c = Object.assign({}, v, { historial:(ant.historial||[]).concat([{ ts:new Date().toISOString(), por:(typeof _miNombre!=='undefined'&&_miNombre)||'Admin', txt }]).slice(-30) });
-  try{ localStorage.setItem(CORTE_CFG_KEY, JSON.stringify(c)); }catch(e){}
+  try{ localStorage.setItem(corteCfgDef().key, JSON.stringify(c)); }catch(e){}
   if(typeof _supa!=='undefined' && _supa){
     try{
-      const { error } = await _supa.from('config_correo').upsert({ id:'reporte_diario', data:c, updated_at:new Date().toISOString() }, { onConflict:'id' });
+      const { error } = await _supa.from('config_correo').upsert({ id:(window._corteCfgClave||'reporte_diario'), data:c, updated_at:new Date().toISOString() }, { onConflict:'id' });
       if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.message||'')+' '+(error.code||''))) window._corteCfgFalta = true; err.textContent = window._corteCfgFalta ? 'Falta crear la tabla config_correo en Supabase (SQL de la copia del reporte). Se guardó solo en este navegador.' : 'No se pudo guardar en Supabase: '+error.message; return; }
     }catch(e){ err.textContent = 'No se pudo guardar: '+(e.message||e); return; }
   }
   document.getElementById('corteCfgBg')?.remove();
-  try{ if(typeof toast==='function') toast('Copia del reporte guardada'); }catch(e){}
+  try{ if(typeof toast==='function') toast(corteCfgDef().toast); }catch(e){}
 }
 // ── Unir folios: reúne varias asignaciones bajo un solo folio maestro ──
 // El folio que tenía cada una pasa a su «identificador» (si no tenía uno), así no se pierde nada.
