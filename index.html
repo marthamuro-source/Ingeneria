@@ -14851,7 +14851,7 @@ let BIT_CSNAP = {};            // foto de las subtareas por actividad
 let BIT_SEL = null;            // actividad seleccionada en la vista
 let BIT_F = { q:'', resp:'', est:'activas', modo:'proyecto', persona:'', per:'todo', proy:'', qh:'', lim:120 };
 const BIT_ETIQUETAS = ['Indicación','Corrección','Aviso','Interno'];
-const BIT_ICONOS = { rechazo:'⛔', asignada:'📌', inicio:'▶️', avance:'📝', subtarea:'🧩', fechas:'📅', pausa:'⏸', reanudacion:'⏯', revision:'📤', entrega:'✎', terminado:'✅', correccion:'↩️', reapertura:'🔄', cancelacion:'🚫', reactivacion:'♻️', extra:'⏱', visita:'🏢', reasignada:'👤', datos:'✎', nota:'💬', eliminada:'🗑', estatus:'•', base:'🗂', impedimento:'⚠', impedimento_ok:'✔', impedimento_no:'✖', impedimento_fin:'✅' };
+const BIT_ICONOS = { rechazo:'⛔', asignada:'📌', inicio:'▶️', avance:'📝', subtarea:'🧩', fechas:'📅', fecha_compromiso:'🎯', enlace:'🔗', pausa:'⏸', reanudacion:'⏯', revision:'📤', entrega:'✎', terminado:'✅', correccion:'↩️', reapertura:'🔄', cancelacion:'🚫', reactivacion:'♻️', extra:'⏱', visita:'🏢', reasignada:'👤', datos:'✎', nota:'💬', eliminada:'🗑', estatus:'•', base:'🗂', impedimento:'⚠', impedimento_ok:'✔', impedimento_no:'✖', impedimento_fin:'✅' };
 
 function bitPuedeVer(){ return (typeof _userRole!=='undefined') && (_userRole==='admin' || _userRole==='jefe'); }
 function bitEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -14941,7 +14941,7 @@ function bitLog(a, tipo, titulo, detalle, extra){
 // ── Detección de cambios en actividades ──
 function bitSnapA(a){
   return { est:a.estatus||'', ini:a.fechaAsig||'', fin:a.fechaTermino||'', resp:a.responsable||'', folio:a.folio||'', ident:a.identificador||'', proyecto:a.proyecto||'',
-           act:a.actividad||'', tipo:a.tipo||'', dev:a.devoluciones||0, reab:(a.reapertura&&Array.isArray(a.reapertura.cerrados))?a.reapertura.cerrados.length:0, notas:a.notas||'', ext:(typeof cronoExtraTxt==='function'?cronoExtraTxt(a):'') };
+           act:a.actividad||'', tipo:a.tipo||'', dev:a.devoluciones||0, reab:(a.reapertura&&Array.isArray(a.reapertura.cerrados))?a.reapertura.cerrados.length:0, notas:a.notas||'', enl:String(a.enlace||'').trim(), ext:(typeof cronoExtraTxt==='function'?cronoExtraTxt(a):'') };
 }
 function bitSnapAll(){
   try{ (PA_ITEMS||[]).forEach(a=>{ BIT_SNAP[a.id] = bitSnapA(a); }); BIT_LISTO = true; }catch(e){}
@@ -15025,7 +15025,8 @@ function bitOnActividad(a){
     if(prev.ini!==cur.ini) l.push('Inicio: '+bitFd(prev.ini)+' → '+bitFd(cur.ini));
     if(prev.fin!==cur.fin) l.push('Entrega interna: '+bitFd(prev.fin)+' → '+bitFd(cur.fin));
     const mot = window._bitMotivoFechas;
-    bitLog(a,'fechas', mot ? 'Fechas movidas · '+mot : 'Fechas modificadas', l.join('\n'));
+    if(!prev.fin && cur.fin) bitLog(a,'fecha_compromiso', mot ? 'Fecha compromiso asignada · '+mot : 'Fecha compromiso asignada', l.join('\n'));   // primera fecha de término: se asigna, no se mueve
+    else bitLog(a,'fechas', mot ? 'Fechas movidas · '+mot : 'Fechas modificadas', l.join('\n'));
   }
   if(prev.resp!==cur.resp) bitLog(a,'reasignada','Reasignada: '+(prev.resp||'—')+' → '+(cur.resp||'—'),'');
   const dl = [];
@@ -15034,6 +15035,7 @@ function bitOnActividad(a){
   if((prev.ident||'')!==(cur.ident||'')) dl.push('Identificador: '+(prev.ident||'—')+' → '+(cur.ident||'—'));
   if(prev.proyecto!==cur.proyecto) dl.push('Proyecto: '+(prev.proyecto||'—')+' → '+(cur.proyecto||'—'));
   if(prev.tipo!==cur.tipo) dl.push('Tipo: '+(prev.tipo||'—')+' → '+(cur.tipo||'—'));
+  if((prev.enl||'')!==(cur.enl||'')) bitLog(a,'enlace', cur.enl ? 'Enlace de entrega actualizado' : 'Enlace de entrega retirado', 'Enlace: '+(cur.enl||'—')+(prev.enl?'\nAntes: '+prev.enl:''));
   if(dl.length) bitLog(a,'datos','Datos de la actividad modificados', dl.join('\n'));
   if(prev.notas!==cur.notas && cur.notas) bitLog(a,'nota','Nota de la actividad', cur.notas, {etiqueta:'Aviso'});
   if((prev.ext||'')!==(cur.ext||'')) bitLog(a,'extra', cur.ext ? 'Jornadas extra: '+cur.ext : 'Jornadas extra retiradas', cur.ext ? 'Estos días cuentan como capacidad de la actividad.' : '');
@@ -19243,7 +19245,11 @@ function paFechaOrigBit(a){                      // fecha original sacada de la 
     if(typeof BIT_ITEMS==='undefined' || !Array.isArray(BIT_ITEMS) || typeof planBitFechaISO!=='function') return null;
     var ev = BIT_ITEMS.filter(function(e){ return e.actividadId===a.id; }).sort(function(x,y){ return String(x.ts).localeCompare(String(y.ts)); });
     var orig = null;
-    for(var i=0;i<ev.length && !orig;i++){ if(ev[i].tipo!=='fechas') continue; var mm = /Entrega interna:\s*(.+?)\s*→\s*(.+)$/m.exec(ev[i].detalle||''); if(mm) orig = planBitFechaISO(mm[1], ev[i].ts); }
+    for(var i=0;i<ev.length && !orig;i++){
+      if(ev[i].tipo!=='fechas' && ev[i].tipo!=='fecha_compromiso') continue;
+      var mm = /Entrega interna:\s*(.+?)\s*→\s*(.+)$/m.exec(ev[i].detalle||'');
+      if(mm) orig = planBitFechaISO(ev[i].tipo==='fecha_compromiso' ? mm[2] : mm[1], ev[i].ts);      // la asignada ES la programada original
+    }
     if(!orig){ var asg = ev.filter(function(e){ return e.tipo==='asignada'; })[0]; if(asg){ var m2 = /Entrega interna:\s*([^·\n]+)/.exec(asg.detalle||''); if(m2) orig = planBitFechaISO(m2[1], asg.ts); } }
     return orig;
   }catch(e){ return null; }
@@ -19385,6 +19391,11 @@ var PA_MOTIVOS_FECHA = [
   {k:'subtareas', l:'Se agregaron más subtareas para complementar la asignación', t:'se agregaron más subtareas para complementar la asignación'},
   {k:'error',     l:'Error de programación', t:'error de programación'}
 ];
+var PA_MOTIVO_ALCANCE = {k:'alcance', l:'Se validó el alcance y se determinó la fecha compromiso', t:'se validó el alcance y se determinó la fecha compromiso'};
+function paEsAsignacionFecha(prev, nFin){      // la actividad aún no tenía fecha de término: poner una es ASIGNARLA, no moverla
+  var k = function(v){ return String(v||'').slice(0,10); };
+  return !!(prev && !k(prev.fechaTermino) && k(nFin));
+}
 function paEsCambioFechas(prev, nIni, nFin){
   if(!prev) return false;
   var k = function(v){ return String(v||'').slice(0,10); };
@@ -19402,24 +19413,27 @@ function paPedirMotivoFecha(a, nIni, nFin){
     if(k10(nFin)!==k10(a.fechaTermino)) cambios.push('Fecha programada (término): <b>'+f(a.fechaTermino)+'</b> → <b>'+f(nFin)+'</b>');
     if(k10(nIni)!==k10(a.fechaAsig) && a.estatus==='Sin iniciar') cambios.push('Inicio: <b>'+f(a.fechaAsig)+'</b> → <b>'+f(nIni)+'</b>');
     var nombre = (a.folio||a.actividad||'esta actividad');
-    var reprog = a.estatus==='Sin iniciar' ? 'Como la actividad aún no inicia, se registra como reprogramación (no es retraso).' : 'Queda en la bitácora y en el resumen de movimientos para justificar el cambio de fecha.';
+    var asig = paEsAsignacionFecha(a, nFin);
+    var MOTS = asig ? [PA_MOTIVO_ALCANCE] : PA_MOTIVOS_FECHA;
+    if(asig){ cambios = ['Fecha compromiso (término): <b>sin fecha</b> → <b>'+f(nFin)+'</b>']; if(k10(nIni)!==k10(a.fechaAsig) && a.estatus==='Sin iniciar') cambios.push('Inicio: <b>'+f(a.fechaAsig)+'</b> → <b>'+f(nIni)+'</b>'); }
+    var reprog = asig ? 'Se registra como asignación de la fecha compromiso, no como cambio de fecha ni como retraso. Esta será la fecha con la que se mide la entrega.' : a.estatus==='Sin iniciar' ? 'Como la actividad aún no inicia, se registra como reprogramación (no es retraso).' : 'Queda en la bitácora y en el resumen de movimientos para justificar el cambio de fecha.';
     var bg = document.createElement('div'); bg.id='paFechaMotBg'; bg.className='pa-modal-bg open'; bg.style.zIndex='100002';
     bg.innerHTML = '<div class="pa-modal" style="max-width:520px;padding:20px 22px;max-height:92vh;overflow:auto" onclick="event.stopPropagation()">'
-      + '<div class="pa-modal-title" style="margin-bottom:10px">📅 ¿Por qué cambia la fecha?</div>'
+      + '<div class="pa-modal-title" style="margin-bottom:10px">'+(asig?'📅 Asignar fecha compromiso':'📅 ¿Por qué cambia la fecha?')+'</div>'
       + '<div style="font-size:12px;color:var(--text);margin-bottom:6px"><b>'+segIndEsc(nombre)+'</b>'+(a.proyecto?' · '+segIndEsc(a.proyecto):'')+'</div>'
       + '<div style="font-size:12px;color:var(--text);margin-bottom:6px;line-height:1.55">'+cambios.join('<br>')+'</div>'
       + '<div style="font-size:11px;color:var(--dim);margin-bottom:12px">'+reprog+'</div>'
       + '<div id="paFMOpts" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">'
-      + PA_MOTIVOS_FECHA.map(function(m){ return '<button type="button" class="et-act-btn" data-k="'+m.k+'" style="text-align:left;padding:8px 10px;font-size:12px;border:1px solid var(--border);border-radius:8px">○ '+segIndEsc(m.l)+'</button>'; }).join('')
+      + MOTS.map(function(m){ return '<button type="button" class="et-act-btn" data-k="'+m.k+'" style="text-align:left;padding:8px 10px;font-size:12px;border:1px solid var(--border);border-radius:8px">○ '+segIndEsc(m.l)+'</button>'; }).join('')
       + '</div>'
-      + '<textarea id="paFMTxt" rows="3" placeholder="Escribe el motivo o complementa la opción elegida…" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px;resize:vertical"></textarea>'
-      + '<div style="font-size:10.5px;color:var(--dim);margin-top:4px">Elige una opción, escribe tu propio motivo, o ambos. Es obligatorio.</div>'
+      + '<textarea id="paFMTxt" rows="3" placeholder="'+(asig?'Complementa si quieres (opcional)…':'Escribe el motivo o complementa la opción elegida…')+'" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--font);font-size:12px;padding:8px;resize:vertical"></textarea>'
+      + '<div style="font-size:10.5px;color:var(--dim);margin-top:4px">'+(asig?'Puedes dejar la opción marcada y guardar.':'Elige una opción, escribe tu propio motivo, o ambos. Es obligatorio.')+'</div>'
       + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="et-act-btn" id="paFMNo">Volver</button>'
       + '<button type="button" class="et-act-btn" id="paFMOk" disabled style="background:rgba(74,143,212,.18);color:var(--accent);opacity:.5">Guardar con este motivo</button></div></div>';
     document.body.appendChild(bg);
     var sel = {}, txt = bg.querySelector('#paFMTxt'), ok = bg.querySelector('#paFMOk');
     var motivo = function(){
-      var ops = PA_MOTIVOS_FECHA.filter(function(m){ return sel[m.k]; }).map(function(m){ return m.t; });
+      var ops = MOTS.filter(function(m){ return sel[m.k]; }).map(function(m){ return m.t; });
       var libre = txt.value.trim();
       var base = ops.join(' y ');
       return base && libre ? base+' — '+libre : (base || libre);
@@ -19428,12 +19442,13 @@ function paPedirMotivoFecha(a, nIni, nFin){
     bg.querySelectorAll('[data-k]').forEach(function(b){
       b.addEventListener('click', function(){
         var k = b.getAttribute('data-k'); sel[k] = !sel[k];
-        b.textContent = (sel[k]?'● ':'○ ')+PA_MOTIVOS_FECHA.filter(function(m){ return m.k===k; })[0].l;
+        b.textContent = (sel[k]?'● ':'○ ')+MOTS.filter(function(m){ return m.k===k; })[0].l;
         b.style.background = sel[k] ? 'rgba(74,143,212,.18)' : ''; b.style.borderColor = sel[k] ? 'var(--accent)' : 'var(--border)';
         upd();
       });
     });
     txt.addEventListener('input', upd);
+    if(asig){ var _b0 = bg.querySelector('[data-k]'); if(_b0) _b0.click(); }          // viene marcada: un clic en Guardar basta
     var fin = function(v){ bg.remove(); resolve(v); };
     bg.querySelector('#paFMNo').addEventListener('click', function(){ fin(null); });
     bg.addEventListener('click', function(){ fin(null); });
