@@ -23639,13 +23639,16 @@ function wrBase(nombre){
   if(tl.length>4){ var resto = tl.slice(3).reduce(function(s,x){ return s+x.c; }, 0); tl = tl.slice(0,3).concat([{ n:'Otros', c:resto }]); }
   b.tipos = tl;
   // puntualidad y medallas (solo entregas medidas)
-  var med = { n:0, aTiempo:0, medallas:0, mejor:0, exactos:0, sumAnt:0 };
+  var med = { n:0, aTiempo:0, medallas:0, mejor:0, exactos:0, sumAnt:0, porMes:[] };
+  for(var mm=0; mm<12; mm++) med.porMes.push({ ant:0, ok:0, just:0, tarde:0 });
   E.forEach(function(a){
     if(!a.fechaTermino) return;
     var r = paMedicionEntrega(a); if(!r.programada || !r.entrega) return;
     // En el Wrapped se mide todo el año: antes del 14 dic la regla no medía anticipadas, aquí sí se cuentan
     if(!r.nuevo && r.reprogramada){ var bs = (r.programada < r.reprogramada) ? r.programada : r.reprogramada; if(r.entrega<bs) r.anticipada = paDiasHabilesDespues(r.entrega, bs); }
     med.n++; if(r.estado==='a_tiempo') med.aTiempo++;
+    var cat = r.anticipada>0 ? 'ant' : (r.estado==='a_tiempo' ? (r.total>0 ? 'just' : 'ok') : 'tarde');
+    med.porMes[wrMes(r.entrega)][cat]++;
     if(r.anticipada>0){ med.medallas++; med.sumAnt += r.anticipada; if(r.anticipada>med.mejor) med.mejor = r.anticipada; }
     else if(r.total===0 && r.estado==='a_tiempo') med.exactos++;
   });
@@ -23676,7 +23679,7 @@ function wrBase(nombre){
     (it.reportes||[]).forEach(function(r){
       if(r.quien!==nombre || wrYear(r.fecha)!==WR_ANIO) return;
       fechas[String(r.fecha).slice(0,10)] = 1; nRep++;
-      if(r.cantidad>0 && r.unidad){ unid[r.unidad] = (unid[r.unidad]||0) + Number(r.cantidad); }
+      if(r.cantidad>0 && r.unidad){ var uk = wrNorm(r.unidad); if(!unid[uk]) unid[uk] = { u:String(r.unidad).trim(), v:0 }; unid[uk].v += Number(r.cantidad); }
     });
   });
   var fl = Object.keys(fechas).sort();
@@ -23695,7 +23698,7 @@ function wrBase(nombre){
   var mt = 0; pm.forEach(function(v,i){ if(v>pm[mt]) mt = i; });
   b.nReportes = nRep;
   b.constancia = { dias:fl.length, racha:racha, porMes:pm, mesTop:WR_MESES[mt], mesTopN:pm[mt], saltos:saltos };
-  b.unidades = Object.keys(unid).map(function(k){ return { u:k, v:Math.round(unid[k]*10)/10 }; }).sort(function(x,y){ return y.v-x.v; }).slice(0,2);
+  b.unidades = Object.keys(unid).map(function(k){ return { u:unid[k].u, v:Math.round(unid[k].v*10)/10 }; }).sort(function(x,y){ return y.v-x.v; }).slice(0,2);
   // visitas
   var vis = 0; (typeof VISITAS!=='undefined' ? VISITAS : []).forEach(function(v){ if(wrYear(v.fecha)===WR_ANIO && visitaMismaPersona(v.persona, nombre)) vis++; });
   b.visitas = vis;
@@ -23716,6 +23719,31 @@ function wrBase(nombre){
     nIni++; sumIni += dl;
   });
   b.arranque = nIni ? Math.round((sumIni/nIni)*10)/10 : null; b.nArranque = nIni;
+  // asignaciones del año, subtareas completadas, duración de las actividades y cursos
+  var actAnio = {}; A.forEach(function(a){ if(wrYear(a.fechaAsig)===WR_ANIO || (paEsEntregada(a) && wrYear(paFechaEntrega(a))===WR_ANIO)) actAnio[a.id] = 1; });
+  b.asignadas = Object.keys(actAnio).length;
+  var subs = 0;
+  (typeof CRONO_ITEMS!=='undefined' ? CRONO_ITEMS : []).forEach(function(it){
+    if(!actAnio[it.actividadId]) return;
+    (it.subtareas||[]).forEach(function(st){ if(st.estatus==='completada') subs++; });
+  });
+  b.subtareas = subs;
+  var sumD = 0, nD = 0, larga = null;
+  E.forEach(function(a){
+    var st = ini[a.id] || String(a.fechaAsig||'').slice(0,10), en = paFechaEntrega(a); if(!st || !en) return;
+    var dd = 1; try{ dd = Math.max(1, paDiasHabilesDespues(st, en)); }catch(e){}
+    sumD += dd; nD++;
+    if(!larga || dd>larga.dias) larga = { dias:dd, n:(a.tipo||'Actividad')+(a.identificador?' · '+a.identificador:(a.proyecto?' · '+a.proyecto:'')) };
+  });
+  b.durProm = nD ? Math.round((sumD/nD)*10)/10 : null; b.larga = larga;
+  var cursos = 0;
+  try{
+    var pref = wrNorm(nombre).split(' ').slice(0,2).join(' ');
+    var un = (typeof UD_TEAM!=='undefined' ? UD_TEAM : []).find(function(u){ return wrNorm(u).split(' ').slice(0,2).join(' ')===pref; }) || nombre;
+    var cats = (typeof udGetEffectiveCats==='function') ? udGetEffectiveCats() : null;
+    if(cats) Object.keys(cats).forEach(function(k){ (cats[k]||[]).forEach(function(c){ try{ if(udGetStatus(un, c.name)==='done') cursos++; }catch(e){} }); });
+  }catch(e){}
+  b.cursos = cursos;
   // folios compartidos con compañeros
   var comp = 0, vistos = {};
   A.forEach(function(a){ if(!a.folio || vistos[a.folio]) return; vistos[a.folio] = 1;
@@ -23776,12 +23804,17 @@ async function wrCalcTodos(){
   };
   return bases.map(function(b){
     var t = wrAsignarTipo(b, ctx);
-    var otros = [];
-    b.unidades.forEach(function(x){ otros.push({ n:String(x.v).replace(/\B(?=(\d{3})+(?!\d))/g, ','), t:x.u+' reportados' }); });
-    if(b.visitas>0 || otros.length<3) otros.push({ n:String(b.visitas), t:'visitas y reuniones' });
-    otros.push({ n:String(b.folios), t:'folio'+(b.folios===1?'':'s')+' maestro'+(b.folios===1?'':'s')+' distinto'+(b.folios===1?'':'s') });
-    otros.push({ n:String(b.nReportes), t:'reportes de avance' });
-    otros = otros.slice(0,4);
+    var cand = [];
+    var corta = function(t,n){ t = String(t||''); return t.length>n ? t.slice(0,n-1)+'…' : t; };
+    cand.push({ n:String(b.asignadas), t:'actividad'+(b.asignadas===1?'':'es')+' asignada'+(b.asignadas===1?'':'s')+' en '+WR_ANIO });
+    cand.push({ n:String(b.subtareas), t:'subtarea'+(b.subtareas===1?'':'s')+' completada'+(b.subtareas===1?'':'s') });
+    if(b.durProm!=null) cand.push({ n:String(b.durProm), t:'días hábiles promedio por actividad' });
+    if(b.larga) cand.push({ n:b.larga.dias+' d', t:'tu actividad más larga: '+corta(b.larga.n, 38) });
+    if(b.cursos>0) cand.push({ n:String(b.cursos), t:'curso'+(b.cursos===1?'':'s')+' completado'+(b.cursos===1?'':'s')+' en Udemy' });
+    if(b.visitas>0) cand.push({ n:String(b.visitas), t:(b.visitas===1?'visita o reunión':'visitas y reuniones') });
+    if(b.unidades.length) cand.push({ n:String(b.unidades[0].v).replace(/\B(?=(\d{3})+(?!\d))/g, ','), t:b.unidades[0].u+' reportados' });
+    cand.push({ n:String(b.folios), t:'folio'+(b.folios===1?'':'s')+' maestro'+(b.folios===1?'':'s')+' distinto'+(b.folios===1?'':'s') });
+    var otros = cand.slice(0,6);
     return {
       nombre:b.nombre, hayDatos:(b.total>0 || b.constancia.dias>0),
       data:{ nombre:b.nombre, total:b.total, proyectos:b.proyectos, folios:b.folios, tipos:b.tipos, med:b.med, estrella:b.estrella,
@@ -23843,15 +23876,26 @@ function wrPantallas(it){
   // 2 puntualidad
   var m = d.med || { n:0 }, body2;
   if(m.n>0){
-    var dash = (m.pct/100*565.5).toFixed(1);
+    var CAT = [['ant','Antes de la fecha',C.lime],['ok','En la fecha',C.cyan],['just','Con pausa justificada',C.lilac],['tarde','Con retraso',C.coral]];
+    var pm2 = (m.porMes && m.porMes.length===12) ? m.porMes : null, chart = '', legend = '';
+    if(pm2){
+      var mx = Math.max.apply(null, pm2.map(function(x){ return x.ant+x.ok+x.just+x.tarde; }).concat([1]));
+      var un = Math.min(20, Math.floor(104/mx));
+      chart = pm2.map(function(x,k){
+        var seg = CAT.map(function(c){ return x[c[0]]>0 ? '<div style="width:100%;height:'+(x[c[0]]*un)+'px;background:'+c[2]+'"></div>' : ''; }).join('');
+        var tot = x.ant+x.ok+x.just+x.tarde;
+        return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end"><div style="width:100%;display:flex;flex-direction:column-reverse;border-radius:4px;overflow:hidden;'+(tot?'':'height:3px;background:#1F3566')+'">'+seg+'</div><div style="font:600 12px Inter,sans-serif;color:#C5CFE6">'+'EFMAMJJASOND'.charAt(k)+'</div></div>';
+      }).join('');
+      legend = CAT.filter(function(c){ return pm2.some(function(x){ return x[c[0]]>0; }); }).map(function(c){ return '<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px;font:500 12px Inter,sans-serif;color:#C5CFE6"><span style="width:10px;height:10px;border-radius:3px;background:'+c[2]+'"></span>'+c[1]+'</span>'; }).join('');
+    }
+    var bx = function(n,t){ return '<div style="flex:1;padding:12px 14px;border-radius:16px;background:#14284F"><div style="'+H+';font-size:28px;line-height:1;color:'+C.lime+'">'+n+'</div><div style="margin-top:6px;font:500 13px/1.3 Inter,sans-serif;color:#C5CFE6">'+t+'</div></div>'; };
+    var ventaja = m.sumAnt || 0;
     body2 = wrSP() + wrLabel('PUNTUALIDAD', C.lime)
-      + '<div style="position:relative;margin-top:22px;align-self:center;width:220px;height:220px"><svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="'+m.pct+' por ciento de entregas a tiempo"><circle cx="110" cy="110" r="90" fill="none" stroke="#1F3566" stroke-width="18"/><circle cx="110" cy="110" r="90" fill="none" stroke="'+C.lime+'" stroke-width="18" stroke-linecap="round" stroke-dasharray="'+dash+' 565.5" transform="rotate(-90 110 110)"/></svg>'
-      + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="'+H+';font-size:'+(m.pct>=100?'50':'64')+'px;color:#fff;line-height:1">'+m.pct+'%</div><div style="margin-top:4px;font:500 15px Inter,sans-serif;color:#C5CFE6">a tiempo</div></div></div>'
-      + '<div style="position:relative;margin-top:22px;font:500 18px/1.4 Inter,sans-serif;color:#fff">'+m.aTiempo+' de '+m.n+' entregas llegaron dentro de la fecha reprogramada.</div>'
-      + (m.medallas>0 ? '<div role="img" aria-label="'+m.medallas+' medallas" style="position:relative;margin-top:22px;display:flex;gap:4px;flex-wrap:wrap">'+new Array(Math.min(m.medallas,7)+1).join(wrMedalla())+'</div>'
-        + '<div style="position:relative;margin-top:10px;font:600 16px/1.35 Inter,sans-serif;color:'+C.lime+'">'+m.medallas+' medalla'+(m.medallas===1?'':'s')+' por entregar antes de la fecha programada</div>'
-        + '<div style="position:relative;margin-top:6px;font:400 15px/1.4 Inter,sans-serif;color:#C5CFE6">Tu entrega más adelantada: '+m.mejor+' día'+(m.mejor===1?'':'s')+' hábil'+(m.mejor===1?'':'es')+' antes.</div>' : '')
-      + '<div style="position:relative;margin-top:14px;font:400 12px/1.4 Inter,sans-serif;color:#AEB9D6">Medido contra la fecha de término de cada actividad, con todas tus entregas de '+WR_ANIO+'.</div>' + wrSP();
+      + '<div style="position:relative;margin-top:14px"><div style="'+H+';font-size:84px;line-height:.9;color:#fff;letter-spacing:-.03em">'+m.pct+'%</div><div style="margin-top:8px;font:600 18px/1.3 Inter,sans-serif;color:'+C.lime+'">de tus entregas, a tiempo</div></div>'
+      + '<div style="position:relative;margin-top:10px;font:500 16px/1.4 Inter,sans-serif;color:#fff">'+m.aTiempo+' de '+m.n+' llegaron dentro de la fecha reprogramada.</div>'
+      + (chart ? '<div style="position:relative;margin-top:24px;font:600 13px Inter,sans-serif;letter-spacing:.14em;color:#C5CFE6">TUS ENTREGAS POR MES</div><div style="position:relative;margin-top:12px;display:flex;align-items:flex-end;gap:5px;height:134px">'+chart+'</div><div style="position:relative;margin-top:12px;line-height:1.9">'+legend+'</div>' : '')
+      + '<div style="position:relative;margin-top:18px;display:flex;gap:10px">'+bx(ventaja+' d', 'hábiles de ventaja en total')+bx(m.medallas, 'medalla'+(m.medallas===1?'':'s')+' · mejor: '+m.mejor+' d antes')+'</div>'
+      + '<div style="position:relative;margin-top:12px;font:400 12px/1.4 Inter,sans-serif;color:#AEB9D6">Medido contra la fecha de término de cada actividad, con todas tus entregas de '+WR_ANIO+'.</div>' + wrSP();
   } else {
     body2 = wrSP() + wrLabel('PUNTUALIDAD', C.lime)
       + '<h1 style="position:relative;'+H+';margin-top:18px;font-size:44px;line-height:1.05;color:#fff">Tu medición apenas empieza.</h1>'
@@ -23895,7 +23939,7 @@ function wrPantallas(it){
     + (rz ? '<div style="position:relative;margin-top:22px;padding:18px 20px 8px;border-radius:22px;background:'+C.navy+';color:#fff"><div style="font:600 12px Inter,sans-serif;letter-spacing:.12em;color:#C5CFE6;padding-bottom:8px">POR QUÉ TE TOCÓ</div>'+rz+'</div>' : '')
     + '<div style="position:relative;margin-top:16px;padding:14px 16px;border-radius:16px;background:rgba(11,27,58,.10);font:500 14px/1.45 Inter,sans-serif">Ojo: esta etiqueta es solo una broma con cariño. Tu aportación y tu esfuerzo este año fueron muy valiosos para el equipo.</div>' + wrSP(), 'Siguiente', C.navy, C.lilac));
   // 6 otros datos y cierre
-  var tile = function(n,t){ return '<div style="padding:16px;border-radius:18px;background:#14284F"><div style="'+H+';font-size:34px;line-height:1;color:'+C.lime+'">'+E(n)+'</div><div style="margin-top:8px;font:500 14px/1.3 Inter,sans-serif;color:#C5CFE6">'+E(t)+'</div></div>'; };
+  var tile = function(n,t){ return '<div style="padding:14px 16px;border-radius:18px;background:#14284F"><div style="'+H+';font-size:32px;line-height:1;color:'+C.lime+'">'+E(n)+'</div><div style="margin-top:8px;font:500 14px/1.3 Inter,sans-serif;color:#C5CFE6">'+E(t)+'</div></div>'; };
   S.push(wrPantalla(6, C.navy, '#fff', wrSP() + wrLabel('OTROS DATOS', C.lime)
     + '<div style="position:relative;margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">'+(d.otros||[]).map(function(x){ return tile(x.n, x.t); }).join('')+'</div>'
     + '<h1 style="position:relative;'+H+';margin-top:40px;font-size:42px;line-height:1.05;color:#fff">Gracias por tu '+WR_ANIO+', '+E(pn)+'.</h1>'
