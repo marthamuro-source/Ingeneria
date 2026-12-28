@@ -2908,6 +2908,11 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
             </div>
           </div>
         </div>
+        <div class="pa-field" id="paFReanudaField" style="display:none">
+          <label>▶ Reanudar sola el <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--dim)">(la actividad está en pausa; vacío = no se programa)</span></label>
+          <input type="date" id="paFReanuda" class="pa-dateinput">
+          <label id="paFReanudaAutoLbl" style="display:none;gap:6px;align-items:center;margin-top:6px;font-size:11.5px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer"><input type="checkbox" id="paFReanudaAuto"> Reanudar sola cuando se entreguen las actividades que pasan por delante</label>
+        </div>
         <div class="pa-field">
           <label>Fecha reprogramada <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--dim)">(se calcula sola)</span></label>
           <div id="paFReprogBox" style="padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);font-size:12px;line-height:1.5;color:var(--text)"></div>
@@ -5910,7 +5915,10 @@ function renderReporteoView(){
             if(_r.sinPron.length){
               _prio += `<div style="margin-top:6px;font-size:11px;color:var(--amber)">⚠ Falta el pronóstico de ${_r.sinPron.map(b=>`<b>${segIndEsc(b.folio||b.actividad||'—')}</b> <button type="button" class="et-act-btn" style="font-size:10px;background:rgba(74,143,212,.15);color:var(--accent)" onclick="event.stopPropagation();paIrAsignarSubtareas('${b.id}')">Asignar subtareas →</button>`).join(' ')} para calcular cuánto se recorre esta actividad.</div>`;
             }
-            if(!_abiertas.length) _prio += `<div style="margin-top:6px;font-size:11px;color:var(--green)">✓ Ya se atendió lo que tenía prioridad: puedes reanudar esta actividad.</div>`;
+            if(!_abiertas.length) _prio += `<div style="margin-top:6px;font-size:11px;color:var(--green)">✓ Ya se atendió lo que tenía prioridad: ${a.pausaPrioridad.auto!==false?'esta actividad se reanuda sola en breve.':'puedes reanudar esta actividad.'}</div>`;
+          }
+          if(a.pausaPrioridad && (a.pausaPrioridad.reanuda || (a.pausaPrioridad.ids && a.pausaPrioridad.ids.length && a.pausaPrioridad.auto!==false))){
+            _prio += `<div style="margin-top:6px;font-size:11px;color:var(--green)">▶ <b>Se reanuda sola</b> ${[a.pausaPrioridad.reanuda?('el '+cronoFmtDate(a.pausaPrioridad.reanuda)):'', (a.pausaPrioridad.ids&&a.pausaPrioridad.ids.length&&a.pausaPrioridad.auto!==false)?'cuando se entreguen las actividades que pasan por delante':''].filter(Boolean).join(' o ')}.</div>`;
           }
           html += `<div style="margin-bottom:12px;padding:8px 12px;border-radius:8px;background:rgba(245,166,35,.1);border:0.5px solid rgba(245,166,35,.35);font-size:11px;color:var(--text)">⏸ <b>En pausa desde ${cronoFmtDate(a.pausaInicio)}</b> · ${a.pausaMotivo?'Motivo: '+segIndEsc(a.pausaMotivo):'<i style="color:var(--dim)">sin justificación registrada</i>'}${_prio}</div>`;
         }
@@ -15000,12 +15008,15 @@ function bitOnActividad(a){
     } else if(a2==='En pausa'){
       const pr = a.pausaPrioridad && a.pausaPrioridad.ids && a.pausaPrioridad.ids.length ? '\nPasan por delante: '+a.pausaPrioridad.ids.map(id=>{ const b=PA_ITEMS.find(x=>x.id===id); return b?(b.folio||b.actividad):id; }).join(', ') : '';
       const retro = (a.pausaInicio && a.pausaRegistrada && a.pausaInicio<a.pausaRegistrada) ? '\nPausada desde: '+a.pausaInicio.split('-').reverse().join('/')+' (registrada el '+a.pausaRegistrada.split('-').reverse().join('/')+')' : '';
-      bitLog(a,'pausa','Puesta en pausa'+(retro?' (retroactiva)':''), (a.pausaMotivo?'Motivo: '+a.pausaMotivo:'Sin motivo capturado')+retro+pr);
+      const _pp = a.pausaPrioridad || {};
+      const prg = (_pp.reanuda ? '\nReanudación programada: '+bitFd(_pp.reanuda) : '') + ((_pp.ids&&_pp.ids.length&&_pp.auto!==false) ? '\nSe reanuda sola cuando se entreguen las actividades que pasan por delante' : '');
+      bitLog(a,'pausa','Puesta en pausa'+(retro?' (retroactiva)':''), (a.pausaMotivo?'Motivo: '+a.pausaMotivo:'Sin motivo capturado')+retro+pr+prg);
     } else if(de==='En pausa'){
       const h = (a.pausasHistorial||[]).slice(-1)[0];
       let _fr = '';
       try{ const _fm = paFechasMedicion(a); if(_fm.pausaDias>0 && _fm.reprogramada && _fm.programada) _fr = '\nEntrega programada: '+bitFd(_fm.programada)+' → reprogramada: '+bitFd(_fm.reprogramada)+' (+'+_fm.pausaDias+' d háb. por pausa)'; }catch(e){}
-      bitLog(a,'reanudacion','Reanudada'+(a2!=='En progreso'?' → '+a2:''), (h ? ('Estuvo '+h.dias+' día'+(h.dias===1?'':'s')+' en pausa'+(h.motivo?' · Motivo: '+h.motivo:'')+((h.fin && h.fin>repDateKey(new Date()))?' · Retoma el trabajo el '+bitFd(h.fin):'')) : '')+_fr);
+      const _auto = window._paReanudaAutoTmp ? '\nReanudada automáticamente: '+window._paReanudaAutoTmp : '';
+      bitLog(a,'reanudacion','Reanudada'+(window._paReanudaAutoTmp?' automáticamente':'')+(a2!=='En progreso'?' → '+a2:''), (_auto ? _auto.replace(/^\n/,'')+'\n' : '') + (h ? ('Estuvo '+h.dias+' día'+(h.dias===1?'':'s')+' en pausa'+(h.motivo?' · Motivo: '+h.motivo:'')+((h.fin && h.fin>repDateKey(new Date()))?' · Retoma el trabajo el '+bitFd(h.fin):'')) : '')+_fr);
     } else if(!bitFinal(de) && bitFinal(a2)){
       if(a2==='En revisión'){
         let cmp = '', _medalla = false, _extra = '';
@@ -17584,6 +17595,7 @@ function paSave(modifiedItem){
   localStorage.setItem('c3ntro_panel_actividades', JSON.stringify(PA_ITEMS));
   try{ if(typeof pdmRefrescarSiAbierto==='function') pdmRefrescarSiAbierto(); }catch(e){}
   try{ if(modifiedItem) paAsegurarFechaOrig(modifiedItem); else PA_ITEMS.forEach(paAsegurarFechaOrig); }catch(e){}
+  setTimeout(function(){ try{ paReanudarPendientes(); }catch(e){} }, 600);   // ¿esta entrega destraba alguna pausa?
   // Sync modified item to Supabase
   if(typeof supaSyncActividad==='function'){
     if(modifiedItem){
@@ -17594,6 +17606,55 @@ function paSave(modifiedItem){
     }
   }
 }
+
+// ── Reanudación automática de pausas ──
+// Una pausa se reanuda sola (a) en la fecha programada, o (b) cuando se entregaron todas las actividades
+// que pasan por delante (cambio de prioridad). Se revisa al cargar, cada 5 min y después de cada guardado.
+var _paReanudaBusy = false;
+async function paReanudarPendientes(){
+  if(_paReanudaBusy) return;
+  try{
+    if(typeof _userRole==='undefined' || !_userRole) return;
+    if(!Array.isArray(PA_ITEMS) || !PA_ITEMS.length || !BIT_LISTO) return;
+    _paReanudaBusy = true;
+    var hoy = repDateKey(new Date());
+    var term = ['En revisión','Terminado (máximo avance)','Terminado','Cancelada'];
+    var fm = function(k){ return k.slice(8,10)+'/'+k.slice(5,7)+'/'+k.slice(0,4); };
+    var lista = [], resync = false;
+    PA_ITEMS.forEach(function(a){
+      if(a.estatus!=='En pausa' || !a.pausaInicio || !a.pausaPrioridad) return;
+      var pp = a.pausaPrioridad;
+      if(pp.reanuda && pp.reanuda<=hoy){ lista.push({a:a, fin:(pp.reanuda<a.pausaInicio?a.pausaInicio:pp.reanuda), motivo:'llegó la fecha programada ('+fm(pp.reanuda)+')'}); return; }
+      if(pp.auto!==false && Array.isArray(pp.ids) && pp.ids.length){
+        var its = pp.ids.map(function(id){ return PA_ITEMS.find(function(x){ return x.id===id; }); });
+        if(its.some(function(x){ return !x; })) return;
+        if(its.every(function(x){ return term.indexOf(x.estatus)>-1; })){
+          var fin = its.map(function(x){ return x.estatus==='Cancelada' ? hoy : String(x.fechaEntregaProy||x.fechaReal||hoy).slice(0,10); }).sort().pop();
+          if(fin>hoy) fin = hoy; if(fin<a.pausaInicio) fin = a.pausaInicio;
+          lista.push({a:a, fin:fin, motivo:'se entregó '+its.map(function(x){ return x.folio||x.actividad||'—'; }).join(', ')});
+        }
+      }
+    });
+    for(var i=0;i<lista.length;i++){
+      var it = lista[i], a = it.a;
+      try{   // si otra persona ya la reanudó, no se repite
+        if(typeof _supa!=='undefined' && _supa && typeof SUPA_ONLINE!=='undefined' && SUPA_ONLINE){
+          var r = await _supa.from('actividades').select('id,estatus').eq('id',a.id).limit(1);
+          if(r && r.data && r.data[0] && r.data[0].id===a.id && r.data[0].estatus!=='En pausa'){ resync = true; continue; }
+        }
+      }catch(e){}
+      window._paReanudaFinTmp = it.fin; window._paReanudaAutoTmp = it.motivo;
+      try{ paAplicarEstatus(a,'En progreso'); paSave(a); }
+      finally{ window._paReanudaFinTmp = null; window._paReanudaAutoTmp = null; }
+      try{ hoShowToast('▶ '+(a.folio||a.actividad||'Actividad')+' se reanudó sola: '+it.motivo); }catch(e){}
+    }
+    if(resync){ try{ await paRefreshFromSupabase(); }catch(e){} }   // otra persona ya la reanudó: se actualiza esta pantalla
+    if(lista.length){ try{ renderPanel(); }catch(e){} }
+  }catch(e){ console.warn('paReanudarPendientes', e); }
+  finally{ _paReanudaBusy = false; }
+}
+setInterval(function(){ paReanudarPendientes(); }, 300000);
+setTimeout(function(){ paReanudarPendientes(); }, 9000);
 
 function paNextId(){
   return 'pa_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
@@ -18990,6 +19051,7 @@ function paPausaElapsed(desde, hasta){
 // ── Justificación obligatoria al pausar una actividad ──
 // Devuelve una promesa: el texto del motivo, o null si se cancela. El motivo queda en a.pausaMotivo
 // mientras dura la pausa y, al reanudar, se guarda en pausasHistorial junto con las fechas.
+function paSigDiaIso(iso){ var d = new Date(iso+'T12:00:00'); d.setDate(d.getDate()+1); return repDateKey(d); }
 function paPedirMotivoPausa(a, prefill){
   return new Promise(resolve=>{
     window._paPrioridadTmp = null;
@@ -19029,6 +19091,11 @@ function paPedirMotivoPausa(a, prefill){
         <input type="date" id="paPausaDesde" value="${hoy}" max="${hoy}" ${pausaMin?`min="${pausaMin}"`:''} style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:var(--font);font-size:11.5px;padding:3px 6px">
         <span id="paPausaDesdeHint" style="font-size:10.5px;color:var(--dim)">Hoy. Si ya llevaba días detenida, elige la fecha en que realmente se detuvo.</span>
       </div>
+      <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text)">
+        <label for="paPausaReanuda" style="font-weight:600">▶ Reanudar sola el</label>
+        <input type="date" id="paPausaReanuda" min="${paSigDiaIso(hoy)}" style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:var(--font);font-size:11.5px;padding:3px 6px">
+        <span style="font-size:10.5px;color:var(--dim)">Opcional. Ese día vuelve a En progreso sin que tengas que hacer nada.</span>
+      </div>
       <div id="paPrioBox" style="display:none;margin-top:12px;border:0.5px solid rgba(74,143,212,.4);border-radius:8px;padding:10px 12px;background:rgba(74,143,212,.06)">
         <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:2px">¿Qué actividad(es) va a atender en su lugar?</div>
         <div style="font-size:10.5px;color:var(--dim);margin-bottom:8px">Los días de la pausa se estiman con el pronóstico de lo que elijas y se suman al pronóstico de esta actividad. No es fijo: se va ajustando y, al reanudarla, cuentan los días reales.</div>
@@ -19037,6 +19104,7 @@ function paPedirMotivoPausa(a, prefill){
           <label style="cursor:pointer"><input type="radio" name="paPrioModo" value="secuencia" checked> En secuencia (una tras otra)</label>
           <label style="cursor:pointer"><input type="radio" name="paPrioModo" value="paralelo"> En paralelo (termina la más tardada)</label>
         </div>
+        <label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:11.5px;color:var(--text);cursor:pointer"><input type="checkbox" id="paPrioAuto" checked> Reanudar sola cuando se entreguen esas actividades</label>
         <div id="paPrioEst" style="margin-top:8px;font-size:11.5px;color:var(--text)"></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
@@ -19095,7 +19163,11 @@ function paPedirMotivoPausa(a, prefill){
       if(!desdeOk()){ alert('La fecha desde la que se pausó no es válida.'+(pausaMin?'\nDebe estar entre el '+pausaMin.split('-').reverse().join('/')+' y hoy.':'\nNo puede ser una fecha futura.')); return; }
       window._paPausaDesdeTmp = (fDesde && fDesde.value && fDesde.value<hoy) ? fDesde.value : null;
       const ids = esPrio ? sel() : [];
-      window._paPrioridadTmp = ids.length ? {ids, modo: ids.length>1 ? modo() : 'secuencia'} : null;
+      const fRea = bg.querySelector('#paPausaReanuda'), chkAuto = bg.querySelector('#paPrioAuto');
+      const rea = (fRea && fRea.value) ? fRea.value : null;
+      if(rea && rea<=hoy){ alert('La fecha para reanudar debe ser posterior a hoy.'); return; }
+      const auto = ids.length ? (chkAuto ? chkAuto.checked : true) : false;
+      window._paPrioridadTmp = (ids.length || rea) ? {ids, modo: ids.length>1 ? modo() : 'secuencia', auto, reanuda: rea} : null;
       if(ids.length){
         const sinPron = paPrioridadDias(ids, modo()).sinPron;
         if(sinPron.length) setTimeout(()=>paRecordarAsignacionSubtareas(sinPron.map(b=>b.id), a), 350);
@@ -19239,6 +19311,17 @@ function paEsEntradaPausa(a, nuevo){ return !!a && nuevo==='En pausa' && a.estat
 // Programada = la fecha de término con la que se asignó. Pausar NO la cambia, y un reacomodo tampoco la pierde: se guarda aparte.
 // Reprogramada = fecha de término vigente + los días hábiles que la actividad estuvo (o va) en pausa. Es la fecha contra la que
 // se mide si el proyectista entregó a tiempo. El pronóstico es solo la estimación del cronograma.
+function paReanudaFormSet(a){
+  var f = document.getElementById('paFReanudaField'); if(!f) return;
+  var en = !!(a && a.estatus==='En pausa');
+  f.style.display = en ? '' : 'none';
+  var pp = (a && a.pausaPrioridad) || {};
+  document.getElementById('paFReanuda').value = en ? (pp.reanuda||'') : '';
+  var tienePrio = !!(pp.ids && pp.ids.length);
+  var lbl = document.getElementById('paFReanudaAutoLbl');
+  lbl.style.display = (en && tienePrio) ? 'flex' : 'none';
+  document.getElementById('paFReanudaAuto').checked = pp.auto!==false;
+}
 function paFReprogRefresh(){                       // muestra en el formulario la fecha reprogramada (calculada, no se captura)
   var box = document.getElementById('paFReprogBox'); if(!box) return;
   var id = (document.getElementById('paModalId')||{}).value;
@@ -19676,14 +19759,25 @@ function paAsegurarFechaOrig(a){                  // se guarda UNA vez: la prime
     if(o) a.fechaTerminoOrig = o;
   }catch(e){}
 }
+function paReanudaChip(a){                         // "▶ reanuda sola el 15/1": pausa con reanudación programada o ligada a otras entregas
+  try{
+    if(!a || a.estatus!=='En pausa' || !a.pausaPrioridad) return '';
+    var pp = a.pausaPrioridad, t = [];
+    var f = function(k){ var d = new Date(k+'T00:00:00'); return d.getDate()+'/'+(d.getMonth()+1); };
+    if(pp.reanuda) t.push('el '+f(pp.reanuda));
+    if(pp.ids && pp.ids.length && pp.auto!==false) t.push('al entregarse lo que pasa por delante');
+    if(!t.length) return '';
+    return '<div style="font-size:9.5px;color:var(--green);font-weight:600" title="Vuelve a En progreso sin que nadie lo haga a mano; los días de pausa cuentan hasta ese momento">▶ reanuda sola '+t.join(' o ')+'</div>';
+  }catch(e){ return ''; }
+}
 function paFechasHTML(a){                          // líneas chicas bajo la fecha de término
   try{
-    var m = paFechasMedicion(a); if(!m.cambio) return '';
+    var m = paFechasMedicion(a); if(!m.cambio) return paReanudaChip(a);
     var f = function(k){ var d = new Date(k+'T00:00:00'); return isNaN(d)?'—':d.getDate()+'/'+(d.getMonth()+1); };
     var h = '';
     if(m.programada && m.vigente && m.vigente!==m.programada) h += '<div style="font-size:9.5px;color:var(--dim)" title="Fecha de término con la que se asignó. Se movió'+(m.movDias?' '+m.movDias+' d háb.':'')+' (reasignación, reacomodo o cambio de fechas)">prog. orig. '+f(m.programada)+'</div>';
     if(m.pausaDias>0) h += '<div style="font-size:9.5px;color:#a56cf0;font-weight:600" title="Nueva fecha de fin = término '+(m.vigente?f(m.vigente):'')+' + '+m.pausaDias+' d háb. de pausa'+(m.abierta?' (la pausa sigue abierta: se recorre cada día)':'')+'">↻ reprog. '+f(m.reprogramada)+' (+'+m.pausaDias+'d pausa)</div>';
-    return h;
+    return h + paReanudaChip(a);
   }catch(e){ return ''; }
 }
 function paPausaResumen(a){
@@ -19815,7 +19909,8 @@ function paAplicarEstatus(a, newEstatus){
   const hoy = repDateKey(new Date());
   if(a.estatus === 'En pausa' && a.pausaInicio){
     // Reanudar a trabajo fuera de horario (ej. viernes después de las 3 pm): el trabajo cuenta desde el siguiente día hábil
-    const finPausa = ['En progreso','Sin iniciar'].includes(newEstatus) ? paDiaEfectivoReanudar(a.pausaInicio) : hoy;
+    const _finAuto = (/^\d{4}-\d{2}-\d{2}$/.test(window._paReanudaFinTmp||'') && window._paReanudaFinTmp>=a.pausaInicio && window._paReanudaFinTmp<=hoy) ? window._paReanudaFinTmp : null;
+    const finPausa = _finAuto || (['En progreso','Sin iniciar'].includes(newEstatus) ? paDiaEfectivoReanudar(a.pausaInicio) : hoy);
     const diasEstePausa = paPausaElapsed(a.pausaInicio, finPausa);
     a.diasEnPausaAcum = (a.diasEnPausaAcum||0) + diasEstePausa;
     if(finPausa>hoy){ const _f=finPausa; setTimeout(()=>{ try{ hoShowToast('▶ Reanudada fuera de horario: el trabajo cuenta desde el '+_f.slice(8,10)+'/'+_f.slice(5,7)); }catch(e){} }, 400); }
@@ -20273,6 +20368,7 @@ function paOpenModal(id, preselectedTipo){
     document.getElementById('paFFechaReal').value = a.fechaReal || paFechaEntrega(a) || '';
     paFEntregaRefresh();
     document.getElementById('paFEstatus').value = a.estatus||'Sin iniciar';
+    paReanudaFormSet(a);
     paExtraSet(a.jornadasExtra);
     document.getElementById('paFJuegos').value = a.juegos||'';
     if(document.getElementById('paFPlanosJuego')) document.getElementById('paFPlanosJuego').value = a.planosJuego||'';
@@ -20406,6 +20502,14 @@ function paGuardar(){
       data.pausasHistorial = Array.isArray(prev.pausasHistorial) ? prev.pausasHistorial.slice() : [];
       data.pausaMotivo = prev.pausaMotivo || null;
       data.pausaPrioridad = prev.pausaPrioridad || null;
+      if(prev.estatus==='En pausa' && data.estatus==='En pausa' && document.getElementById('paFReanuda')){
+        var _rv = document.getElementById('paFReanuda').value || null;
+        if(_rv && _rv<=repDateKey(new Date())){ alert('La fecha para reanudar debe ser posterior a hoy.'); return; }
+        var _pp = prev.pausaPrioridad ? JSON.parse(JSON.stringify(prev.pausaPrioridad)) : {ids:[], modo:'secuencia'};
+        _pp.reanuda = _rv;
+        if(_pp.ids && _pp.ids.length) _pp.auto = document.getElementById('paFReanudaAuto').checked; else _pp.auto = false;
+        data.pausaPrioridad = ((_pp.ids&&_pp.ids.length) || _pp.reanuda) ? _pp : null;
+      }
       data.impedimento = prev.impedimento || null;
       data.fechaEntregaProy = prev.fechaEntregaProy || null;
       data.devoluciones = prev.devoluciones || 0;
@@ -23559,6 +23663,14 @@ var WR_ANIO = 2026;
 var WR_KEY = 'c3ntro_wrapped_' + WR_ANIO;
 var WR_ITEMS = [];
 var WR_BUSY = false;
+var WR_VENCE_DEF = '2027-01-08';   // propuesta: viernes 8 de enero. Se elige arriba al publicar y se puede ajustar por persona en su tarjeta
+function wrVenceDef(){ try{ var v = localStorage.getItem('wr_vence_'+WR_ANIO); return v===null ? WR_VENCE_DEF : v; }catch(e){ return WR_VENCE_DEF; } }
+function wrVenceDefSet(v){ try{ localStorage.setItem('wr_vence_'+WR_ANIO, v||''); }catch(e){} wrRender(); }
+function wrVenceTxt(v){ return v ? 'hasta el '+wrFechaLarga(v) : 'sin fecha límite'; }
+function wrHoyIso(){ var d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function wrVence(it){ return (it && it.data && it.data.vence) || ''; }
+function wrVencido(it){ var v = wrVence(it); return !!v && wrHoyIso() > v; }
+function wrFechaLarga(iso){ if(!iso) return ''; var d = new Date(iso+'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('es-MX',{ weekday:'long', day:'numeric', month:'long', year:'numeric' }); }
 var WR_TIPOS = {
   sensor:     { n:'El sensor de movimiento', j:'Solo trabaja cuando se le acercan.',        r:'Pasa varios días sin reportar y luego avanza de golpe.' },
   sushi:      { n:'El sushi',                j:'Siempre está crudo.',                       r:'Lo que entrega suele regresar con correcciones.' },
@@ -23994,7 +24106,8 @@ function wrRender(){
   wrLoadLocalSiVacio();
   var pub = WR_ITEMS.filter(function(i){ return i.estado==='publicado'; }).length;
   top.innerHTML = '<div><h1>🎁 Wrapped '+WR_ANIO+'</h1><div style="font-size:11.5px;color:var(--muted);margin-top:3px">Revísalos y publica cuando quieras. '+pub+' publicado'+(pub===1?'':'s')+' de '+WR_ITEMS.length+'.</div></div>'
-    + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+    + '<label style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)" title="Fecha límite que se aplica al publicar. Vacío = sin fecha límite">Disponible hasta <input type="date" value="'+wrEsc(wrVenceDef())+'" onchange="wrVenceDefSet(this.value)" style="font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></label>'
     + '<button class="pa-btn" onclick="wrRecalcular()" '+(WR_BUSY?'disabled':'')+'>↻ '+(WR_ITEMS.length?'Actualizar borradores':'Calcular datos')+'</button>'
     + '<button class="pa-btn pa-btn-primary" onclick="wrPublicarTodos()">🚀 Publicar todos</button>'
     + '<button class="pa-btn" onclick="wrDespublicarTodos()">Despublicar todos</button></div>';
@@ -24009,7 +24122,7 @@ function wrRender(){
     var d = it.data||{}, tp = wrTipoEfectivo(it), pubd = it.estado==='publicado', sin = !(d.total>0 || (d.constancia||{}).dias>0), nm = wrEsc(it.proyectista), q = JSON.stringify(it.proyectista).replace(/"/g,'&quot;');
     h += '<div style="background:var(--surface);border:1px solid '+(pubd?'rgba(61,214,140,.4)':'var(--border)')+';border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div style="font-size:14px;font-weight:600">'+wrEsc(wrCorto(it.proyectista))+'</div><div style="font-size:11px;color:var(--muted);margin-top:2px">'+wrEsc(sin?'Sin actividad en '+WR_ANIO:wrUnos(it))+'</div></div>'
-      + '<span style="font-size:10.5px;font-weight:600;padding:3px 9px;border-radius:10px;white-space:nowrap;'+(pubd?'background:rgba(61,214,140,.15);color:var(--green)':'background:rgba(245,166,35,.12);color:var(--amber)')+'">'+(pubd?'Publicado':'Borrador')+'</span></div>'
+      + '<span style="font-size:10.5px;font-weight:600;padding:3px 9px;border-radius:10px;white-space:nowrap;'+((pubd&&!wrVencido(it))?'background:rgba(61,214,140,.15);color:var(--green)':'background:rgba(245,166,35,.12);color:var(--amber)')+'">'+(pubd?(wrVencido(it)?'Vencido':'Publicado'):'Borrador')+'</span></div>'
       + '<div style="font-size:12px;color:var(--muted)">Tipo: <b style="color:var(--text)">'+wrEsc(tp.info.n)+'</b>'+(it.tipo_override?' <span style="color:var(--accent)">(elegido)</span>':' <span style="color:var(--dim)">(automático)</span>')+'</div>'
       + '<div style="font-size:11.5px;color:var(--dim);line-height:1.45">'+wrEsc((tp.razones||[]).join(' '))+'</div>'
       + '<select class="pa-btn" style="width:100%" onchange="wrTipoSet('+q+',this.value)" title="Cambiar el tipo de trabajador">'+tiposOpts(it.tipo_override||'')+'</select>'
@@ -24017,6 +24130,7 @@ function wrRender(){
       + (pubd ? '<button class="pa-btn" onclick="wrDespublicar('+q+')">Despublicar</button>' : '<button class="pa-btn pa-btn-primary" '+(sin?'disabled title="Sin datos para publicar"':'')+' onclick="wrPublicar('+q+')">Publicar</button>')
       + '<button class="pa-btn" onclick="wrRecalcular('+q+')" title="Volver a calcular solo este">↻</button></div>'
       + (pubd && it.publicado_en ? '<div style="font-size:10.5px;color:var(--dim)">Publicado el '+wrEsc(String(it.publicado_en).slice(0,10))+(it.publicado_por?' por '+wrEsc(wrCorto(it.publicado_por)):'')+'</div>' : '')
+      + (pubd ? '<div style="font-size:11px;color:'+(wrVencido(it)?'var(--amber)':'var(--muted)')+';display:flex;align-items:center;gap:6px;flex-wrap:wrap">'+(wrVencido(it)?'⏱ Ya venció':'Disponible hasta')+' <input type="date" value="'+wrEsc(wrVence(it))+'" onchange="wrVenceSet('+q+',this.value)" style="font-size:11px;padding:2px 6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text)" title="Vacío = sin fecha límite"></div>' : '')
       + '</div>';
   });
   h += '</div>';
@@ -24036,7 +24150,7 @@ async function wrRecalcular(solo){
       if(ex && ex.estado==='publicado' && !solo) return;                       // lo ya publicado no se mueve al actualizar en bloque
       if(!ex && !c.hayDatos && !solo) return;                                   // sin actividad: no se crea
       var it = ex || { id:wrId(c.nombre), anio:WR_ANIO, proyectista:c.nombre, estado:'borrador', tipo_override:'' };
-      it.data = c.data; wrPut(it);
+      var vprev = wrVence(it); it.data = c.data; if(vprev) it.data.vence = vprev; wrPut(it);
     });
   }catch(e){ console.warn('wrapped calc', e); alert('No se pudo calcular: '+(e&&e.message||e)); }
   WR_BUSY = false; wrRender();
@@ -24045,9 +24159,11 @@ function wrTipoSet(n, key){ var it = wrGet(n); if(!it) return; it.tipo_override 
 function wrVer(n){ var it = wrGet(n); if(it) wrAbrirHistoria(it, true); }
 function wrPublicar(n){
   var it = wrGet(n); if(!it) return;
-  if(!confirm('¿Publicar el Wrapped de '+wrCorto(n)+'?\n\nLo verá en su inicio y podrá recorrerlo.')) return;
+  if(!confirm('¿Publicar el Wrapped de '+wrCorto(n)+'?\n\nLo verá en su inicio y podrá recorrerlo '+wrVenceTxt(wrVenceDef())+'.')) return;
+  it.data = it.data || {}; if(wrVenceDef()) it.data.vence = wrVenceDef(); else delete it.data.vence;
   it.estado = 'publicado'; it.publicado_en = new Date().toISOString(); it.publicado_por = (typeof _miNombre!=='undefined'&&_miNombre)||'Admin'; wrPut(it); wrRender();
 }
+function wrVenceSet(n, iso){ var it = wrGet(n); if(!it) return; it.data = it.data || {}; if(iso) it.data.vence = iso; else delete it.data.vence; wrPut(it); wrRender(); }
 function wrDespublicar(n){
   var it = wrGet(n); if(!it) return;
   it.estado = 'borrador'; it.publicado_en = null; it.publicado_por = null; wrPut(it); wrRender();
@@ -24055,9 +24171,9 @@ function wrDespublicar(n){
 function wrPublicarTodos(){
   var l = WR_ITEMS.filter(function(i){ var d = i.data||{}; return i.estado!=='publicado' && (d.total>0 || (d.constancia||{}).dias>0); });
   if(!l.length){ alert('No hay borradores con datos para publicar.'); return; }
-  if(!confirm('¿Publicar el Wrapped de '+l.length+' proyectista'+(l.length===1?'':'s')+'?\n\n'+l.map(function(i){ return '• '+wrCorto(i.proyectista); }).join('\n'))) return;
+  if(!confirm('¿Publicar el Wrapped de '+l.length+' proyectista'+(l.length===1?'':'s')+'?\nEstará disponible '+wrVenceTxt(wrVenceDef())+'.\n\n'+l.map(function(i){ return '• '+wrCorto(i.proyectista); }).join('\n'))) return;
   var ts = new Date().toISOString(), quien = (typeof _miNombre!=='undefined'&&_miNombre)||'Admin';
-  l.forEach(function(it){ it.estado = 'publicado'; it.publicado_en = ts; it.publicado_por = quien; wrPut(it); });
+  l.forEach(function(it){ it.data = it.data || {}; if(wrVenceDef()) it.data.vence = wrVenceDef(); else delete it.data.vence; it.estado = 'publicado'; it.publicado_en = ts; it.publicado_por = quien; wrPut(it); });
   wrRender();
 }
 function wrDespublicarTodos(){
@@ -24076,6 +24192,7 @@ async function wrCargarMio(){
     var res = await _supa.from('wrapped').select('*').eq('anio', WR_ANIO).eq('proyectista', _miNombre).eq('estado','publicado').limit(1);
     if(res.error){ wrError(res.error); return; }
     WR_MIO = (res.data && res.data[0]) ? wrFromRow(res.data[0]) : null;
+    if(WR_MIO && wrVencido(WR_MIO)) WR_MIO = null;
   }catch(e){ console.warn('wrapped mío', e); WR_MIO = null; }
   wrActualizarNavMio(); wrAvisoMio();
 }
@@ -24086,7 +24203,7 @@ function wrActualizarNavMio(){
   else b.style.display = 'none';
 }
 function wrNav(){ if(_userRole==='admin') goView('wrapped'); else wrAbrirMio(); }
-function wrAbrirMio(){ if(WR_MIO){ wrAbrirHistoria(WR_MIO, false); var a = document.getElementById('wrAviso'); if(a) a.remove(); try{ sessionStorage.setItem('wr_aviso_'+WR_ANIO,'1'); }catch(e){} } }
+function wrAbrirMio(){ if(WR_MIO && wrVencido(WR_MIO)){ WR_MIO = null; wrActualizarNavMio(); var av = document.getElementById('wrAviso'); if(av) av.remove(); alert('Este Wrapped ya no está disponible.'); return; } if(WR_MIO){ wrAbrirHistoria(WR_MIO, false); var a = document.getElementById('wrAviso'); if(a) a.remove(); try{ sessionStorage.setItem('wr_aviso_'+WR_ANIO,'1'); }catch(e){} } }
 function wrAvisoMio(){
   if(!WR_MIO || _userRole!=='proyectista') return;
   try{ if(sessionStorage.getItem('wr_aviso_'+WR_ANIO)) return; }catch(e){}
