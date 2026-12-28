@@ -1469,6 +1469,10 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path><path d="M3 13h18"></path></svg>
       Portafolio
     </button>
+    <button class="ni" id="navWrappedBtn" onclick="wrNav()" style="display:none" title="Wrapped de fin de año">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M5 12v8h14v-8"></path><path d="M12 8v12"></path><path d="M12 8c-2 0-4-1-4-3a2 2 0 0 1 4 0c0-2 4-2 4 0 0 2-2 3-4 3z"></path></svg>
+      Wrapped
+    </button>
     <span id="notifBellLabel" style="display:none">Sin notificaciones</span>
   </nav>
   <!-- Footer fijo al fondo del sidebar -->
@@ -2093,6 +2097,12 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
   <div id="v-portafolio" style="display:none">
     <div class="topbar" id="pfTopbar"></div>
     <div class="content" id="pfMount"></div>
+  </div>
+
+  <!-- WRAPPED (resumen de fin de año por proyectista — revisión y publicación del administrador) -->
+  <div id="v-wrapped" style="display:none">
+    <div class="topbar" id="wrTopbar"></div>
+    <div class="content" id="wrMount"></div>
   </div>
 
   <!-- PROYECTOS (carpetas + tablas de seguimiento a la medida — solo administrador) -->
@@ -10546,7 +10556,15 @@ function planCorteSeccion(weeks, C){
       var gen=((crItem&&crItem.reportes)||[]).filter(function(r){return r.modo==='general';}).sort(function(x,y){return String(x.fecha||'').localeCompare(String(y.fecha||''));});
       var ult=gen.length?gen[gen.length-1]:null;
       var motivo, avance='&mdash;';
-      if(a.reapertura&&a.reapertura.inicio&&!ult){ motivo='Reabierta: faltan subtareas nuevas por asignar'; }
+      if(a.reapertura&&a.reapertura.inicio&&!ult){
+        var _avR=subs.length?cronoAvance(subs):0;
+        var _sinConf=subs.filter(function(x){return x.confirmada===false||x.pendienteValidacion;});
+        if(!subs.length){ motivo='Reabierta: faltan subtareas nuevas por asignar'; }
+        else if(_sinConf.length){ motivo='Reabierta: ya tiene subtareas nuevas asignadas ('+_sinConf.length+'); falta que el proyectista confirme su plan'; avance=fq(_avR)+'%'; }
+        else if(typeof paReabEsperaSubtareas==='function' && paReabEsperaSubtareas(a)){ motivo='Reabierta: faltan subtareas nuevas por asignar'; avance=fq(_avR)+'%'; }
+        else if(_avR===100){ motivo='Reabierta: todas sus subtareas están completadas (100%); en espera de pasar a revisión interna'; avance=fq(_avR)+'%'; }
+        else { motivo='Reabierta: sus subtareas nuevas aún no tienen plan confirmado desde la reapertura'; avance=fq(_avR)+'%'; }
+      }
       else if(ult){ motivo='Reporte por porcentaje'; avance=(ult.avance!=null?ult.avance+'%':'&mdash;')+(ult.fecha?' <span style="color:#6b7280">('+fd(String(ult.fecha).slice(0,10))+')</span>':''); }
       else if(!subs.length){ motivo='Sin subtareas asignadas'; }
       else if(subs.every(function(x){return x.confirmada===false||x.pendienteValidacion;})){ motivo='Plan por confirmar'; avance=fq(cronoAvance(subs))+'%'; }
@@ -14477,7 +14495,7 @@ function toggleEval(p){
   renderEvaluaciones();
 }
 
-const VIDS=['overview','team','tasks','detalle','charts','reporteo','udemy','evaluaciones','panel','equipo','ausencias','herramientas','seguimiento','segind','servicios','proyectos','bitacora','portafolio'];
+const VIDS=['overview','team','tasks','detalle','charts','reporteo','udemy','evaluaciones','panel','equipo','ausencias','herramientas','seguimiento','segind','servicios','proyectos','bitacora','portafolio','wrapped'];
 function goView(name){
   if(name==='panel' && curView!=='panel') PA_PEND_ABIERTO = {};   // Pendientes siempre se muestra cerrado al entrar
   curView=name;
@@ -14486,6 +14504,7 @@ function goView(name){
   refresh();
   if(name==='bitacora' && bitPuedeVer()) bitCargar().then(()=>{ if(curView==='bitacora') bitRenderVista(); });
   if(name==='portafolio' && pfPuede()) pfCargar().then(()=>{ if(curView==='portafolio') pfRenderVista(); });
+  if(name==='wrapped' && _userRole==='admin') wrCargar().then(()=>{ if(curView==='wrapped') wrRender(); });
 }
 
 function refresh(){
@@ -14505,6 +14524,7 @@ function refresh(){
   else if(curView==='proyectos') renderProyectos();
   else if(curView==='bitacora'){ bitLoadLocalSiVacio(); bitRenderVista(); }
   else if(curView==='portafolio'){ pfLoadLocalSiVacio(); pfRenderVista(); }
+  else if(curView==='wrapped'){ wrLoadLocalSiVacio(); wrRender(); }
   else if(curView==='herramientas') herrRenderGrid();
   else if(curView==='charts' && ROWS.length>0) setTimeout(buildCharts,30);
 }
@@ -19391,6 +19411,7 @@ var PA_MOTIVOS_FECHA = [
   {k:'subtareas', l:'Se agregaron más subtareas para complementar la asignación', t:'se agregaron más subtareas para complementar la asignación'},
   {k:'error',     l:'Error de programación', t:'error de programación'}
 ];
+var PA_MOTIVO_INSUMOS = {k:'insumos', l:'Se reprograma por falta de insumos a tiempo', t:'se reprograma por falta de insumos a tiempo'};   // solo para actividades que aún no inician
 var PA_MOTIVO_ALCANCE = {k:'alcance', l:'Se validó el alcance y se determinó la fecha compromiso', t:'se validó el alcance y se determinó la fecha compromiso'};
 function paEsAsignacionFecha(prev, nFin){      // la actividad aún no tenía fecha de término: poner una es ASIGNARLA, no moverla
   var k = function(v){ return String(v||'').slice(0,10); };
@@ -19414,7 +19435,7 @@ function paPedirMotivoFecha(a, nIni, nFin){
     if(k10(nIni)!==k10(a.fechaAsig) && a.estatus==='Sin iniciar') cambios.push('Inicio: <b>'+f(a.fechaAsig)+'</b> → <b>'+f(nIni)+'</b>');
     var nombre = (a.folio||a.actividad||'esta actividad');
     var asig = paEsAsignacionFecha(a, nFin);
-    var MOTS = asig ? [PA_MOTIVO_ALCANCE] : PA_MOTIVOS_FECHA;
+    var MOTS = asig ? [PA_MOTIVO_ALCANCE] : (a.estatus==='Sin iniciar' ? PA_MOTIVOS_FECHA.concat([PA_MOTIVO_INSUMOS]) : PA_MOTIVOS_FECHA);
     if(asig){ cambios = ['Fecha compromiso (término): <b>sin fecha</b> → <b>'+f(nFin)+'</b>']; if(k10(nIni)!==k10(a.fechaAsig) && a.estatus==='Sin iniciar') cambios.push('Inicio: <b>'+f(a.fechaAsig)+'</b> → <b>'+f(nIni)+'</b>'); }
     var reprog = asig ? 'Se registra como asignación de la fecha compromiso, no como cambio de fecha ni como retraso. Esta será la fecha con la que se mide la entrega.' : a.estatus==='Sin iniciar' ? 'Como la actividad aún no inicia, se registra como reprogramación (no es retraso).' : 'Queda en la bitácora y en el resumen de movimientos para justificar el cambio de fecha.';
     var bg = document.createElement('div'); bg.id='paFechaMotBg'; bg.className='pa-modal-bg open'; bg.style.zIndex='100002';
@@ -23487,6 +23508,10 @@ function applyRole(role, nombre){
   // Seguimiento individual: oculto a proyectistas hasta que el administrador lo active
   if(typeof segIndApplyAccess==='function') segIndApplyAccess();
 
+  // Wrapped: el administrador lo revisa y publica; el proyectista solo ve el suyo ya publicado
+  if(typeof wrActualizarNavMio==='function'){ wrActualizarNavMio(); if(role==='proyectista') wrCargarMio(); }
+  if(role !== 'admin' && curView === 'wrapped') goView('seguimiento');
+
   // Ahora que ya se conoce el rol/nombre, activar el canal de notificaciones propias
   // del proyectista (no se puede activar antes porque no se conocía _miNombre).
   if(role === 'proyectista' && typeof supaStartProyNotifRealtime==='function') supaStartProyNotifRealtime();
@@ -23510,6 +23535,11 @@ function setupGoViewGuard(){
       _origGoView('seguimiento');
       return;
     }
+    // Wrapped (revisión y publicación) es exclusivo del administrador.
+    if(name === 'wrapped' && _userRole !== 'admin'){
+      _origGoView('seguimiento');
+      return;
+    }
     // Proyectos también es exclusivo del administrador.
     if(name === 'proyectos' && _userRole !== 'admin'){
       _origGoView('seguimiento');
@@ -23517,6 +23547,509 @@ function setupGoViewGuard(){
     }
     _origGoView(name);
   };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  🎁 WRAPPED 2026 · resumen de fin de año por proyectista
+//  El administrador calcula, revisa y publica; el proyectista solo ve el suyo ya publicado.
+//  Los datos se guardan como "foto" (snapshot) al calcular, por eso lo que ves al revisar es lo que se publica.
+//  Tabla Supabase: wrapped (SQL_wrapped.sql). Sin la tabla funciona en este navegador, pero no llega a los proyectistas.
+// ═══════════════════════════════════════════════════════════════════════════
+var WR_ANIO = 2026;
+var WR_KEY = 'c3ntro_wrapped_' + WR_ANIO;
+var WR_ITEMS = [];
+var WR_BUSY = false;
+var WR_TIPOS = {
+  sensor:     { n:'El sensor de movimiento', j:'Solo trabaja cuando se le acercan.',        r:'Pasa varios días sin reportar y luego avanza de golpe.' },
+  sushi:      { n:'El sushi',                j:'Siempre está crudo.',                       r:'Lo que entrega suele regresar con correcciones.' },
+  manzanilla: { n:'El té de manzanilla',     j:'No hace nada, pero cae bien.',              r:'Pocas entregas, cero devoluciones y reporta todos los días.' },
+  chatgpt:    { n:'ChatGPT',                 j:'Lo sabe todo y, si no, se lo inventa.',     r:'Marca terminado y luego hay que reabrir por pendientes.' },
+  sol:        { n:'El sol de invierno',      j:'Entra tarde y se va temprano.',             r:'Empieza después de la asignación, pero entrega antes de la fecha.' },
+  reloj:      { n:'El reloj suizo',          j:'Ni un día antes, ni uno después.',          r:'Entrega casi siempre justo en la fecha programada.' },
+  cafetera:   { n:'La cafetera',             j:'Cuando llega, ya arrancó el día.',          r:'Es quien más medallas de entrega anticipada junta en el equipo.' },
+  extension:  { n:'La extensión eléctrica',  j:'Conecta a todo el equipo.',                 r:'Comparte más folios maestros con sus compañeros.' }
+};
+var WR_MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+
+function wrEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function wrNorm(s){ return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }
+function wrYear(s){ return parseInt(String(s||'').slice(0,4),10) || 0; }
+function wrMes(s){ return (parseInt(String(s||'').slice(5,7),10)||1) - 1; }
+function wrId(n){ return 'w'+WR_ANIO+'|'+n; }
+function wrGet(n){ return WR_ITEMS.find(function(x){ return x.proyectista===n; }); }
+function wrPrimerNombre(n){ return String(n||'').split(' ')[0] || ''; }
+function wrCorto(n){ var p = String(n||'').split(' ').filter(Boolean); if(p.length>=4) return p[0]+' '+p[2]; if(p.length===3) return p[0]+' '+p[1]; return p.join(' '); }
+
+// ── Persistencia ──
+function wrLoadLocal(){ try{ WR_ITEMS = JSON.parse(localStorage.getItem(WR_KEY)||'[]'); if(!Array.isArray(WR_ITEMS)) WR_ITEMS = []; }catch(e){ WR_ITEMS = []; } }
+function wrSaveLocal(){ try{ localStorage.setItem(WR_KEY, JSON.stringify(WR_ITEMS)); }catch(e){} }
+function wrRow(it){ return { id:it.id, anio:it.anio, proyectista:it.proyectista, estado:it.estado, tipo_override:it.tipo_override||null, data:it.data||{}, publicado_en:it.publicado_en||null, publicado_por:it.publicado_por||null, updated_at:it.updated_at }; }
+function wrFromRow(r){ return { id:r.id, anio:r.anio, proyectista:r.proyectista, estado:r.estado||'borrador', tipo_override:r.tipo_override||'', data:r.data||{}, publicado_en:r.publicado_en||null, publicado_por:r.publicado_por||null, updated_at:r.updated_at }; }
+function wrError(error){
+  var m = String((error && (error.message||error.code)) || error || '');
+  if(/does not exist|schema cache|relation|42P01|PGRST205/i.test(m)) window._wrTablaFalta = true;
+  window._wrErr = m;
+}
+async function wrCargar(){
+  wrLoadLocal();
+  if(typeof _supa==='undefined' || !_supa || window._wrTablaFalta) return false;
+  try{
+    var res = await _supa.from('wrapped').select('*').eq('anio', WR_ANIO);
+    if(res.error){ wrError(res.error); return false; }
+    window._wrErr = null;
+    var locales = WR_ITEMS.filter(function(i){ return i.pend; });
+    var map = new Map((res.data||[]).map(function(r){ return [r.proyectista, wrFromRow(r)]; }));
+    locales.forEach(function(i){ map.set(i.proyectista, i); });
+    WR_ITEMS = Array.from(map.values()); wrSaveLocal();
+    if(locales.length) wrEnviar(locales);
+    return true;
+  }catch(e){ console.warn('wrapped carga', e); return false; }
+}
+async function wrEnviar(items){
+  if(typeof _supa==='undefined' || !_supa || window._wrTablaFalta || !items.length) return;
+  try{
+    var res = await _supa.from('wrapped').upsert(items.map(wrRow), { onConflict:'id' });
+    if(res.error){ wrError(res.error); return; }
+    window._wrErr = null; items.forEach(function(i){ delete i.pend; }); wrSaveLocal();
+  }catch(e){ console.warn('wrapped envío', e); }
+}
+function wrPut(it){
+  it.updated_at = new Date().toISOString(); it.pend = true;
+  var i = WR_ITEMS.findIndex(function(x){ return x.proyectista===it.proyectista; });
+  if(i>=0) WR_ITEMS[i] = it; else WR_ITEMS.push(it);
+  wrSaveLocal(); wrEnviar([it]);
+  return it;
+}
+
+// ── Cálculo de datos por proyectista ──
+function wrBase(nombre){
+  var A = PA_ITEMS.filter(function(a){ return a.responsable===nombre; });
+  var E = A.filter(function(a){ return paEsEntregada(a) && wrYear(paFechaEntrega(a))===WR_ANIO; });
+  var ids = {}; A.forEach(function(a){ ids[a.id] = 1; });
+  var b = { nombre:nombre, total:E.length };
+  // proyectos, folios y tipos
+  var proy = {}; var fol = {}; var tip = {};
+  E.forEach(function(a){
+    if(a.proyecto) proy[wrNorm(a.proyecto)] = 1;
+    if(a.folio) fol[wrNorm(a.folio)] = 1;
+    var t = a.tipo || 'Otros'; tip[t] = (tip[t]||0) + 1;
+  });
+  b.proyectos = Object.keys(proy).length; b.folios = Object.keys(fol).length;
+  var tl = Object.keys(tip).map(function(k){ return { n:k, c:tip[k] }; }).sort(function(x,y){ return y.c-x.c; });
+  if(tl.length>4){ var resto = tl.slice(3).reduce(function(s,x){ return s+x.c; }, 0); tl = tl.slice(0,3).concat([{ n:'Otros', c:resto }]); }
+  b.tipos = tl;
+  // puntualidad y medallas (solo entregas medidas)
+  var med = { n:0, aTiempo:0, medallas:0, mejor:0, exactos:0, sumAnt:0 };
+  E.forEach(function(a){
+    if(!paEntregaNueva(a) || !a.fechaTermino) return;
+    var r = paMedicionEntrega(a); if(!r.programada || !r.entrega) return;
+    med.n++; if(r.estado==='a_tiempo') med.aTiempo++;
+    if(r.anticipada>0){ med.medallas++; med.sumAnt += r.anticipada; if(r.anticipada>med.mejor) med.mejor = r.anticipada; }
+    else if(r.total===0 && r.estado==='a_tiempo') med.exactos++;
+  });
+  med.pct = med.n ? Math.round(100*med.aTiempo/med.n) : 0;
+  med.avgAnt = med.medallas ? Math.round((med.sumAnt/med.medallas)*10)/10 : 0;
+  b.med = med;
+  // proyecto estrella
+  var grp = {};
+  A.forEach(function(a){
+    var enAnio = wrYear(a.fechaAsig)===WR_ANIO || (paEsEntregada(a) && wrYear(paFechaEntrega(a))===WR_ANIO);
+    if(!enAnio || !a.proyecto) return;
+    var k = wrNorm(a.proyecto); (grp[k] = grp[k] || { nombre:a.proyecto, acts:[] }).acts.push(a);
+  });
+  var gl = Object.keys(grp).map(function(k){ return grp[k]; }).sort(function(x,y){ return y.acts.length-x.acts.length; });
+  if(gl.length){
+    var top = gl[0], fc = {};
+    top.acts.forEach(function(a){ var f = a.folio||'—'; (fc[f] = fc[f] || []).push(a); });
+    var fk = Object.keys(fc).sort(function(x,y){ return fc[y].length-fc[x].length; })[0];
+    var items = fc[fk].slice().sort(function(x,y){ return (paEsEntregada(y)?1:0)-(paEsEntregada(x)?1:0); }).slice(0,3).map(function(a){
+      return { n:(a.tipo||'Actividad'), ident:(a.identificador||''), ok:paEsEntregada(a) };
+    });
+    var otros = {}; PA_ITEMS.forEach(function(a){ if(a.folio===fk && a.responsable && a.responsable!==nombre) otros[a.responsable] = 1; });
+    b.estrella = { proyecto:top.nombre, acts:top.acts.length, folios:Object.keys(fc).length, folio:fk, items:items, compartido:Object.keys(otros).length };
+  } else b.estrella = null;
+  // reportes: días con reporte, mejor racha, unidades
+  var fechas = {}, unid = {}, nRep = 0;
+  (typeof CRONO_ITEMS!=='undefined' ? CRONO_ITEMS : []).forEach(function(it){
+    (it.reportes||[]).forEach(function(r){
+      if(r.quien!==nombre || wrYear(r.fecha)!==WR_ANIO) return;
+      fechas[String(r.fecha).slice(0,10)] = 1; nRep++;
+      if(r.cantidad>0 && r.unidad){ unid[r.unidad] = (unid[r.unidad]||0) + Number(r.cantidad); }
+    });
+  });
+  var fl = Object.keys(fechas).sort();
+  var racha = 0, cur = 0, saltos = 0;
+  fl.forEach(function(f,i){
+    if(i===0){ cur = 1; }
+    else {
+      var d = 1; try{ d = paDiasHabilesDespues(fl[i-1], f); }catch(e){}
+      if(d<=1) cur++; else cur = 1;
+      if(d>=3) saltos++;
+    }
+    if(cur>racha) racha = cur;
+  });
+  var pm = []; for(var m=0;m<12;m++) pm.push(0);
+  E.forEach(function(a){ pm[wrMes(paFechaEntrega(a))]++; });
+  var mt = 0; pm.forEach(function(v,i){ if(v>pm[mt]) mt = i; });
+  b.nReportes = nRep;
+  b.constancia = { dias:fl.length, racha:racha, porMes:pm, mesTop:WR_MESES[mt], mesTopN:pm[mt], saltos:saltos };
+  b.unidades = Object.keys(unid).map(function(k){ return { u:k, v:Math.round(unid[k]*10)/10 }; }).sort(function(x,y){ return y.v-x.v; }).slice(0,2);
+  // visitas
+  var vis = 0; (typeof VISITAS!=='undefined' ? VISITAS : []).forEach(function(v){ if(wrYear(v.fecha)===WR_ANIO && visitaMismaPersona(v.persona, nombre)) vis++; });
+  b.visitas = vis;
+  // devoluciones, reaperturas y arranque (bitácora)
+  var dev = 0, rea = 0, ini = {};
+  (typeof BIT_ITEMS!=='undefined' ? BIT_ITEMS : []).forEach(function(e){
+    if(!ids[e.actividadId]) return;
+    var y = wrYear(e.ts); if(y!==WR_ANIO) return;
+    if(e.tipo==='correccion') dev++;
+    else if(e.tipo==='reapertura') rea++;
+    else if(e.tipo==='inicio'){ var d = String(e.ts).slice(0,10); if(!ini[e.actividadId] || d<ini[e.actividadId]) ini[e.actividadId] = d; }
+  });
+  b.dev = dev; b.rea = rea;
+  var nIni = 0, sumIni = 0;
+  E.forEach(function(a){
+    var d = ini[a.id]; if(!d || !a.fechaAsig) return;
+    var dl = 0; if(d>String(a.fechaAsig).slice(0,10)){ try{ dl = paDiasHabilesDespues(String(a.fechaAsig).slice(0,10), d); }catch(e){} }
+    nIni++; sumIni += dl;
+  });
+  b.arranque = nIni ? Math.round((sumIni/nIni)*10)/10 : null; b.nArranque = nIni;
+  // folios compartidos con compañeros
+  var comp = 0, vistos = {};
+  A.forEach(function(a){ if(!a.folio || vistos[a.folio]) return; vistos[a.folio] = 1;
+    if(PA_ITEMS.some(function(o){ return o.folio===a.folio && o.responsable && o.responsable!==nombre; })) comp++; });
+  b.compartidos = comp;
+  return b;
+}
+function wrMediana(v){ var s = v.slice().sort(function(a,b){ return a-b; }); if(!s.length) return 0; var m = Math.floor(s.length/2); return s.length%2 ? s[m] : (s[m-1]+s[m])/2; }
+function wrAsignarTipo(b, ctx){
+  var sc = {}, rz = {};
+  var n = b.total;
+  if(b.nArranque>=2 && b.arranque>=1 && b.med.medallas>=1 && b.med.avgAnt>=1){
+    sc.sol = 0.8 + Math.min(0.15, b.med.avgAnt/40);
+    rz.sol = ['Empiezas en promedio '+b.arranque+' días hábiles después de que se te asigna.', 'Pero entregas en promedio '+b.med.avgAnt+' días hábiles antes de la fecha programada.'];
+  }
+  if(n>=3 && b.dev/n>=0.3){
+    sc.sushi = 0.6 + Math.min(0.3, b.dev/n/3);
+    rz.sushi = ['Tuviste '+b.dev+' '+(b.dev===1?'devolución':'devoluciones')+' por corrección en '+n+' entregas.', 'Lo bueno: siempre regresa mejor.'];
+  }
+  if(n>=3 && b.rea/n>=0.25){
+    sc.chatgpt = 0.6 + Math.min(0.3, b.rea/n/3);
+    rz.chatgpt = ['Se reabrieron '+b.rea+' de tus '+n+' entregas por pendientes.', 'Confianza no te falta.'];
+  }
+  if(b.constancia.dias>=10 && b.constancia.saltos/Math.max(1,b.constancia.dias-1)>=0.2){
+    sc.sensor = 0.5 + Math.min(0.3, b.constancia.saltos/Math.max(1,b.constancia.dias-1));
+    rz.sensor = ['Pasaste '+b.constancia.saltos+' veces 3 o más días hábiles sin reportar.', 'Y luego avanzaste de golpe.'];
+  }
+  if(n>0 && n<=ctx.medTotal*0.6 && b.dev===0 && b.constancia.dias>=ctx.medDias){
+    sc.manzanilla = 0.55;
+    rz.manzanilla = ['Entregaste '+n+' actividades, con cero devoluciones.', 'Reportaste '+b.constancia.dias+' días del año.'];
+  }
+  if(b.med.n>=3 && b.med.exactos/b.med.n>=0.6){
+    sc.reloj = 0.5 + 0.4*(b.med.exactos/b.med.n);
+    rz.reloj = [b.med.exactos+' de '+b.med.n+' entregas llegaron justo en la fecha programada.', 'Ni un día antes, ni uno después.'];
+  }
+  if(b.med.medallas>=1 && b.med.medallas===ctx.maxMed){
+    sc.cafetera = 0.7;
+    rz.cafetera = ['Juntaste '+b.med.medallas+' medallas de entrega anticipada, la cifra más alta del equipo.', 'Con tu entrega más adelantada: '+b.med.mejor+' d háb. antes.'];
+  }
+  if(b.compartidos>=1 && b.compartidos===ctx.maxComp){
+    sc.extension = 0.65;
+    rz.extension = ['Compartiste '+b.compartidos+' folio'+(b.compartidos===1?'':'s')+' maestro'+(b.compartidos===1?'':'s')+' con compañeros, el máximo del equipo.', 'Trabajas bien conectado con todos.'];
+  }
+  var keys = Object.keys(sc).sort(function(x,y){ return sc[y]-sc[x]; });
+  if(!keys.length) return { key:'manzanilla', razones:['Este año nada te sacó de ritmo.', 'Pocas sorpresas y buen ambiente: cae bien.'] };
+  return { key:keys[0], razones:rz[keys[0]] };
+}
+async function wrCalcTodos(){
+  try{ if(typeof cronoRecargarDeSupabase==='function') await cronoRecargarDeSupabase(); }catch(e){}
+  try{ if(typeof bitCargar==='function') await bitCargar(); }catch(e){}
+  var bases = PA_MEMBERS.map(function(n){ return wrBase(n); });
+  var conDatos = bases.filter(function(b){ return b.total>0 || b.constancia.dias>0; });
+  var ctx = {
+    medTotal: wrMediana(conDatos.map(function(b){ return b.total; })),
+    medDias:  wrMediana(conDatos.map(function(b){ return b.constancia.dias; })),
+    maxMed:   conDatos.reduce(function(m,b){ return Math.max(m,b.med.medallas); }, 0),
+    maxComp:  conDatos.reduce(function(m,b){ return Math.max(m,b.compartidos); }, 0)
+  };
+  return bases.map(function(b){
+    var t = wrAsignarTipo(b, ctx);
+    var otros = [];
+    b.unidades.forEach(function(x){ otros.push({ n:String(x.v).replace(/\B(?=(\d{3})+(?!\d))/g, ','), t:x.u+' reportados' }); });
+    if(b.visitas>0 || otros.length<3) otros.push({ n:String(b.visitas), t:'visitas y reuniones' });
+    otros.push({ n:String(b.folios), t:'folio'+(b.folios===1?'':'s')+' maestro'+(b.folios===1?'':'s')+' distinto'+(b.folios===1?'':'s') });
+    otros.push({ n:String(b.nReportes), t:'reportes de avance' });
+    otros = otros.slice(0,4);
+    return {
+      nombre:b.nombre, hayDatos:(b.total>0 || b.constancia.dias>0),
+      data:{ nombre:b.nombre, total:b.total, proyectos:b.proyectos, folios:b.folios, tipos:b.tipos, med:b.med, estrella:b.estrella,
+             constancia:b.constancia, otros:otros, tipo:t, generado:new Date().toISOString() }
+    };
+  });
+}
+
+// ── Pantallas del recorrido (390×844) ──
+var WR_C = { navy:'#0B1B3A', lime:'#C6F432', coral:'#FF6B4A', cyan:'#4DD8E8', lilac:'#B9A6FF' };
+function wrHF(){ return "font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;margin:0"; }
+function wrFonts(){
+  if(document.getElementById('wrFontsLink')) return;
+  var l = document.createElement('link'); l.id = 'wrFontsLink'; l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap';
+  document.head.appendChild(l);
+}
+function wrPantalla(idx, bg, fg, body, btnLabel, btnBg, btnFg, decor){
+  var prog = ''; for(var i=0;i<7;i++) prog += '<div style="flex:1;height:4px;border-radius:2px;background:'+fg+';opacity:'+(i<=idx?'1':'.3')+'"></div>';
+  return '<div style="position:relative;overflow:hidden;width:390px;height:844px;box-sizing:border-box;padding:28px 28px 36px;display:flex;flex-direction:column;background:'+bg+';color:'+fg+';font-family:Inter,system-ui,sans-serif;text-align:left">'
+    + (decor||'') + '<div style="position:relative;display:flex;gap:6px">'+prog+'</div>' + body
+    + '<div data-wr-btn="1" style="position:relative;margin-top:12px;display:flex;align-items:center;justify-content:center;height:52px;border-radius:26px;background:'+btnBg+';color:'+btnFg+';font:600 16px Inter,system-ui,sans-serif;cursor:pointer">'+btnLabel+'</div></div>';
+}
+function wrLabel(t, c){ return '<div style="position:relative;margin-top:32px;font:600 13px Inter,sans-serif;letter-spacing:.14em;color:'+c+'">'+t+'</div>'; }
+function wrSP(){ return '<div style="flex:1;min-height:0"></div>'; }
+function wrMedalla(){
+  var C = WR_C;
+  return '<svg width="44" height="52" viewBox="0 0 44 52" aria-hidden="true"><path d="M10 0h10l4 18-10 4z" fill="'+C.coral+'"/><path d="M34 0H24l-4 18 10 4z" fill="'+C.cyan+'"/><circle cx="22" cy="32" r="16" fill="'+C.lime+'"/><circle cx="22" cy="32" r="11" fill="none" stroke="'+C.navy+'" stroke-width="2"/><path d="M22 25l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="'+C.navy+'"/></svg>';
+}
+function wrTipoEfectivo(it){
+  var d = it.data||{}; var auto = (d.tipo||{}).key || 'manzanilla';
+  var key = it.tipo_override || auto;
+  var razones = (key===auto) ? ((d.tipo||{}).razones||[]) : ['Elegido por tu coordinación para este año.'];
+  return { key:key, info:WR_TIPOS[key]||WR_TIPOS.manzanilla, razones:razones };
+}
+function wrPantallas(it){
+  var C = WR_C, d = it.data||{}, H = wrHF(), E = wrEsc;
+  var nombre = d.nombre || it.proyectista, pn = wrPrimerNombre(nombre);
+  var tp = wrTipoEfectivo(it), S = [];
+  // 0 inicio
+  var decor = '<div style="position:absolute;right:-170px;top:40px;width:420px;height:420px;border-radius:50%;border:2px solid '+C.lime+';opacity:.3"></div>'
+    + '<div style="position:absolute;right:-90px;top:120px;width:260px;height:260px;border-radius:50%;border:2px solid '+C.cyan+';opacity:.4"></div>'
+    + '<div style="position:absolute;left:60px;top:170px;width:210px;height:210px;border-radius:50%;background:'+C.lime+';display:flex;align-items:center;justify-content:center"><div style="'+H+';font-size:76px;color:'+C.navy+';letter-spacing:-.02em">'+WR_ANIO+'</div></div>';
+  S.push(wrPantalla(0, C.navy, '#fff',
+    '<div style="flex:1"></div><div style="position:relative;display:flex;flex-direction:column;gap:14px;margin-bottom:28px"><div style="font:600 13px Inter,sans-serif;letter-spacing:.14em;color:'+C.lime+'">WRAPPED</div>'
+    + '<h1 style="'+H+';font-size:52px;line-height:1.02;color:#fff">Tu año en C3ntro, '+E(pn)+'.</h1>'
+    + '<div style="font:400 16px/1.45 Inter,sans-serif;color:#C5CFE6">Entregas, medallas y rachas de '+WR_ANIO+'. Toca para recorrerlo.</div></div>',
+    'Empezar', C.lime, C.navy, decor));
+  // 1 entregas
+  var max = Math.max.apply(null, (d.tipos||[]).map(function(x){ return x.c; }).concat([1]));
+  var rows = (d.tipos||[]).map(function(x){ return '<div><div style="display:flex;justify-content:space-between;font:500 15px Inter,sans-serif"><span>'+E(x.n)+'</span><span style="font-weight:600">'+x.c+'</span></div><div style="margin-top:6px;height:14px;border-radius:7px;background:rgba(11,27,58,.15)"><div style="width:'+Math.round(100*x.c/max)+'%;height:14px;border-radius:7px;background:'+C.navy+'"></div></div></div>'; }).join('');
+  S.push(wrPantalla(1, C.lime, C.navy, wrSP()
+    + wrLabel('ENTREGAS', C.navy)
+    + '<div style="position:relative;margin-top:8px;'+H+';font-size:150px;line-height:.9;letter-spacing:-.04em">'+(d.total||0)+'</div>'
+    + '<div style="position:relative;margin-top:10px;font:600 22px/1.2 Inter,sans-serif">actividades entregadas en '+WR_ANIO+'</div>'
+    + '<div style="position:relative;margin-top:14px;align-self:flex-start;padding:7px 14px;border-radius:16px;background:'+C.navy+';font:500 14px Inter,sans-serif;color:'+C.lime+'">en '+(d.proyectos||0)+' proyecto'+(d.proyectos===1?'':'s')+' y '+(d.folios||0)+' folio'+(d.folios===1?'':'s')+' maestro'+(d.folios===1?'':'s')+'</div>'
+    + (rows ? '<div style="position:relative;margin-top:32px;font:600 13px Inter,sans-serif;letter-spacing:.14em">LO QUE MÁS HICISTE</div><div style="position:relative;margin-top:14px;display:flex;flex-direction:column;gap:14px">'+rows+'</div>' : '')
+    + wrSP(), 'Siguiente', C.navy, C.lime));
+  // 2 puntualidad
+  var m = d.med || { n:0 }, body2;
+  if(m.n>0){
+    var dash = (m.pct/100*565.5).toFixed(1);
+    body2 = wrSP() + wrLabel('PUNTUALIDAD', C.lime)
+      + '<div style="position:relative;margin-top:22px;align-self:center;width:220px;height:220px"><svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="'+m.pct+' por ciento de entregas a tiempo"><circle cx="110" cy="110" r="90" fill="none" stroke="#1F3566" stroke-width="18"/><circle cx="110" cy="110" r="90" fill="none" stroke="'+C.lime+'" stroke-width="18" stroke-linecap="round" stroke-dasharray="'+dash+' 565.5" transform="rotate(-90 110 110)"/></svg>'
+      + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="'+H+';font-size:'+(m.pct>=100?'50':'64')+'px;color:#fff;line-height:1">'+m.pct+'%</div><div style="margin-top:4px;font:500 15px Inter,sans-serif;color:#C5CFE6">a tiempo</div></div></div>'
+      + '<div style="position:relative;margin-top:22px;font:500 18px/1.4 Inter,sans-serif;color:#fff">'+m.aTiempo+' de '+m.n+' entregas llegaron dentro de la fecha reprogramada.</div>'
+      + (m.medallas>0 ? '<div role="img" aria-label="'+m.medallas+' medallas" style="position:relative;margin-top:22px;display:flex;gap:4px;flex-wrap:wrap">'+new Array(Math.min(m.medallas,7)+1).join(wrMedalla())+'</div>'
+        + '<div style="position:relative;margin-top:10px;font:600 16px/1.35 Inter,sans-serif;color:'+C.lime+'">'+m.medallas+' medalla'+(m.medallas===1?'':'s')+' por entregar antes de la fecha programada</div>'
+        + '<div style="position:relative;margin-top:6px;font:400 15px/1.4 Inter,sans-serif;color:#C5CFE6">Tu entrega más adelantada: '+m.mejor+' día'+(m.mejor===1?'':'s')+' hábil'+(m.mejor===1?'':'es')+' antes.</div>' : '')
+      + '<div style="position:relative;margin-top:14px;font:400 12px/1.4 Inter,sans-serif;color:#AEB9D6">La medición y las medallas cuentan desde el 14 dic 2026.</div>' + wrSP();
+  } else {
+    body2 = wrSP() + wrLabel('PUNTUALIDAD', C.lime)
+      + '<h1 style="position:relative;'+H+';margin-top:18px;font-size:44px;line-height:1.05;color:#fff">Tu medición apenas empieza.</h1>'
+      + '<div style="position:relative;margin-top:14px;font:400 16px/1.45 Inter,sans-serif;color:#C5CFE6">La puntualidad y las medallas cuentan desde el 14 dic 2026. En cuanto entregues actividades medidas, aparecerán aquí.</div>' + wrSP();
+  }
+  S.push(wrPantalla(2, C.navy, '#fff', body2, 'Siguiente', C.lime, C.navy));
+  // 3 proyecto estrella
+  var es = d.estrella, body3;
+  if(es){
+    var ah = (es.items||[]).map(function(x){ return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #2A3F6E;font:500 15px Inter,sans-serif"><span>'+E(x.n)+(x.ident?'<span style="color:#C5CFE6"> · '+E(x.ident)+'</span>':'')+'</span><span style="color:'+(x.ok?C.lime:'#C5CFE6')+';font-weight:600;font-size:13px;white-space:nowrap">'+(x.ok?'Entregada':'En curso')+'</span></div>'; }).join('');
+    body3 = wrSP() + wrLabel('TU PROYECTO ESTRELLA', C.navy)
+      + '<h1 style="position:relative;'+H+';margin-top:12px;font-size:'+(es.proyecto.length>14?'42':'58')+'px;line-height:1">'+E(es.proyecto)+'</h1>'
+      + '<div style="position:relative;margin-top:12px;font:600 20px/1.3 Inter,sans-serif">'+es.acts+' actividad'+(es.acts===1?'':'es')+' · '+es.folios+' folio'+(es.folios===1?'':'s')+' maestro'+(es.folios===1?'':'s')+'</div>'
+      + '<div style="position:relative;margin-top:28px;padding:20px;border-radius:22px;background:'+C.navy+';color:#fff"><div style="font:600 12px Inter,sans-serif;letter-spacing:.12em;color:#C5CFE6">FOLIO MAESTRO CON MÁS TRABAJO</div><div style="margin-top:8px;'+H+';font-size:24px;color:'+C.lime+';word-break:break-all">'+E(es.folio)+'</div><div style="margin-top:14px">'+ah+'</div></div>'
+      + (es.compartido>0 ? '<div style="position:relative;margin-top:18px;font:500 16px/1.4 Inter,sans-serif">Compartiste este folio con '+es.compartido+' compañero'+(es.compartido===1?'':'s')+' del equipo.</div>' : '') + wrSP();
+  } else {
+    body3 = wrSP() + wrLabel('TU PROYECTO ESTRELLA', C.navy) + '<h1 style="position:relative;'+H+';margin-top:12px;font-size:44px;line-height:1.05">Aún no hay un favorito.</h1><div style="position:relative;margin-top:12px;font:500 17px/1.4 Inter,sans-serif">Todavía no tienes actividades con proyecto en '+WR_ANIO+'.</div>' + wrSP();
+  }
+  S.push(wrPantalla(3, C.coral, C.navy, body3, 'Siguiente', C.navy, '#fff'));
+  // 4 constancia
+  var c = d.constancia || { dias:0, racha:0, porMes:[], mesTop:'', mesTopN:0 };
+  var pm = c.porMes && c.porMes.length===12 ? c.porMes : [0,0,0,0,0,0,0,0,0,0,0,0];
+  var pmax = Math.max.apply(null, pm.concat([1])), mi = pm.indexOf(Math.max.apply(null, pm));
+  var bars = pm.map(function(v,i){ return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end"><div style="width:100%;height:'+Math.max(4,Math.round(84*v/pmax))+'px;border-radius:5px;background:'+(i===mi&&v>0?C.navy:'#14586C')+'"></div><div style="font:600 12px Inter,sans-serif">'+'EFMAMJJASOND'.charAt(i)+'</div></div>'; }).join('');
+  var box = function(n,t){ return '<div style="flex:1;padding:14px 16px;border-radius:18px;background:'+C.navy+';color:#fff"><div style="'+H+';font-size:30px;color:'+C.cyan+';line-height:1">'+n+'</div><div style="margin-top:6px;font:500 14px/1.3 Inter,sans-serif;color:#E6ECFA">'+t+'</div></div>'; };
+  S.push(wrPantalla(4, C.cyan, C.navy, wrSP() + wrLabel('CONSTANCIA', C.navy)
+    + '<div style="position:relative;margin-top:8px;'+H+';font-size:130px;line-height:.9;letter-spacing:-.04em">'+(c.dias||0)+'</div>'
+    + '<div style="position:relative;margin-top:10px;font:600 22px/1.2 Inter,sans-serif">días con reporte de avance</div>'
+    + '<div style="position:relative;margin-top:24px;display:flex;gap:12px">'+box((c.racha||0)+' día'+(c.racha===1?'':'s'),'tu mejor racha seguida')+box(E((c.mesTop||'—').replace(/^./,function(x){ return x.toUpperCase(); })),'tu mes más fuerte: '+(c.mesTopN||0)+' entrega'+(c.mesTopN===1?'':'s'))+'</div>'
+    + '<div style="position:relative;margin-top:28px;font:600 13px Inter,sans-serif;letter-spacing:.14em">ENTREGAS POR MES</div>'
+    + '<div style="position:relative;margin-top:12px;display:flex;align-items:flex-end;gap:6px;height:118px">'+bars+'</div>' + wrSP(), 'Siguiente', C.navy, C.cyan));
+  // 5 tipo
+  var icono = tp.key==='sol'
+    ? '<svg width="200" height="104" viewBox="0 0 200 104" aria-hidden="true"><g stroke="'+C.navy+'" stroke-width="4" stroke-linecap="round"><path d="M100 8v14M48 26l10 10M152 26l-10 10M20 62h14M166 62h14"/></g><circle cx="100" cy="100" r="46" fill="#FFD84D" stroke="'+C.navy+'" stroke-width="4"/><rect x="0" y="100" width="200" height="4" fill="'+C.navy+'"/></svg>'
+    : '<svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="46" fill="#FFD84D" stroke="'+C.navy+'" stroke-width="4"/><path d="M52 24l8.6 17.4 19.2 2.8-13.9 13.5 3.3 19.1L52 68l-17.2 9.1 3.3-19.1L24.2 44.2l19.2-2.8z" fill="'+C.navy+'"/></svg>';
+  var rz = (tp.razones||[]).map(function(t){ return '<div style="padding:10px 0;border-top:1px solid #2A3F6E;font:500 15px/1.4 Inter,sans-serif">'+E(t)+'</div>'; }).join('');
+  S.push(wrPantalla(5, C.lilac, C.navy, wrSP() + wrLabel('TU TIPO DE TRABAJADOR', C.navy)
+    + '<div style="position:relative;margin-top:18px;align-self:center">'+icono+'</div>'
+    + '<h1 style="position:relative;'+H+';margin-top:14px;font-size:'+(tp.info.n.length>18?'40':'50')+'px;line-height:1">'+E(tp.info.n)+'</h1>'
+    + '<div style="position:relative;margin-top:10px;font:600 20px/1.3 Inter,sans-serif">'+E(tp.info.j)+'</div>'
+    + (rz ? '<div style="position:relative;margin-top:22px;padding:18px 20px 8px;border-radius:22px;background:'+C.navy+';color:#fff"><div style="font:600 12px Inter,sans-serif;letter-spacing:.12em;color:#C5CFE6;padding-bottom:8px">POR QUÉ TE TOCÓ</div>'+rz+'</div>' : '')
+    + '<div style="position:relative;margin-top:14px;font:400 13px/1.4 Inter,sans-serif">Tu tipo se calcula con tus datos del año.</div>' + wrSP(), 'Siguiente', C.navy, C.lilac));
+  // 6 otros datos y cierre
+  var tile = function(n,t){ return '<div style="padding:16px;border-radius:18px;background:#14284F"><div style="'+H+';font-size:34px;line-height:1;color:'+C.lime+'">'+E(n)+'</div><div style="margin-top:8px;font:500 14px/1.3 Inter,sans-serif;color:#C5CFE6">'+E(t)+'</div></div>'; };
+  S.push(wrPantalla(6, C.navy, '#fff', wrSP() + wrLabel('OTROS DATOS', C.lime)
+    + '<div style="position:relative;margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">'+(d.otros||[]).map(function(x){ return tile(x.n, x.t); }).join('')+'</div>'
+    + '<h1 style="position:relative;'+H+';margin-top:40px;font-size:42px;line-height:1.05;color:#fff">Gracias por tu '+WR_ANIO+', '+E(pn)+'.</h1>'
+    + '<div style="position:relative;margin-top:12px;font:400 16px/1.45 Inter,sans-serif;color:#C5CFE6">Nos vemos en '+(WR_ANIO+1)+'.</div>' + wrSP(), 'Ver de nuevo', C.lime, C.navy));
+  return S;
+}
+
+// ── Visor tipo historia ──
+var WR_ST = { pantallas:[], i:0, titulo:'' };
+function wrAbrirHistoria(it, soloVista){
+  wrFonts();
+  WR_ST.pantallas = wrPantallas(it); WR_ST.i = 0;
+  var ov = document.getElementById('wrStoryOv');
+  if(!ov){
+    ov = document.createElement('div'); ov.id = 'wrStoryOv';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(5,10,24,.9);z-index:10050;display:none;align-items:center;justify-content:center;overflow:hidden';
+    ov.innerHTML = '<div id="wrStoryBox" style="width:390px;height:844px;flex:none;border-radius:26px;overflow:hidden;box-shadow:0 20px 80px rgba(0,0,0,.6);cursor:pointer"></div>'
+      + '<button id="wrStoryX" aria-label="Cerrar" style="position:absolute;top:14px;right:18px;width:40px;height:40px;border-radius:20px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;font-size:18px;cursor:pointer">✕</button>'
+      + '<div id="wrStoryTag" style="position:absolute;top:22px;left:18px;font:500 12px Inter,sans-serif;color:#C5CFE6"></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', function(ev){
+      if(ev.target.id==='wrStoryX' || ev.target===ov){ wrCerrarHistoria(); return; }
+      var box = document.getElementById('wrStoryBox'); if(!box.contains(ev.target)) return;
+      if(ev.target.closest && ev.target.closest('[data-wr-btn]')){ wrSig(); return; }
+      var r = box.getBoundingClientRect();
+      if(ev.clientX < r.left + r.width*0.3) wrAnt(); else wrSig();
+    });
+    document.addEventListener('keydown', function(ev){
+      var o = document.getElementById('wrStoryOv'); if(!o || o.style.display==='none') return;
+      if(ev.key==='Escape') wrCerrarHistoria(); else if(ev.key==='ArrowRight') wrSig(); else if(ev.key==='ArrowLeft') wrAnt();
+    });
+    window.addEventListener('resize', wrEscala);
+  }
+  document.getElementById('wrStoryTag').textContent = soloVista ? 'Vista previa · '+(it.proyectista||'')+' · '+(it.estado==='publicado'?'publicado':'borrador') : '';
+  ov.style.display = 'flex'; wrEscala(); wrPintar();
+}
+function wrEscala(){
+  var box = document.getElementById('wrStoryBox'); if(!box) return;
+  var s = Math.min(1, (window.innerHeight-28)/844, (window.innerWidth-16)/390);
+  box.style.transform = 'scale('+s+')';
+}
+function wrPintar(){ var b = document.getElementById('wrStoryBox'); if(b) b.innerHTML = WR_ST.pantallas[WR_ST.i] || ''; }
+function wrSig(){ if(WR_ST.i >= WR_ST.pantallas.length-1) WR_ST.i = 0; else WR_ST.i++; wrPintar(); }
+function wrAnt(){ if(WR_ST.i>0){ WR_ST.i--; wrPintar(); } }
+function wrCerrarHistoria(){ var o = document.getElementById('wrStoryOv'); if(o) o.style.display = 'none'; }
+
+// ── Vista del administrador ──
+function wrUnos(it){ var d = it.data||{}; return (d.total||0)+' entregas · '+((d.med&&d.med.n)?d.med.pct+'% a tiempo':'sin medición')+' · '+((d.constancia||{}).dias||0)+' días con reporte'; }
+function wrRender(){
+  var top = document.getElementById('wrTopbar'), mount = document.getElementById('wrMount');
+  if(!top || !mount || _userRole!=='admin') return;
+  wrLoadLocalSiVacio();
+  var pub = WR_ITEMS.filter(function(i){ return i.estado==='publicado'; }).length;
+  top.innerHTML = '<div><h1>🎁 Wrapped '+WR_ANIO+'</h1><div style="font-size:11.5px;color:var(--muted);margin-top:3px">Revísalos y publica cuando quieras. '+pub+' publicado'+(pub===1?'':'s')+' de '+WR_ITEMS.length+'.</div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+    + '<button class="pa-btn" onclick="wrRecalcular()" '+(WR_BUSY?'disabled':'')+'>↻ '+(WR_ITEMS.length?'Actualizar borradores':'Calcular datos')+'</button>'
+    + '<button class="pa-btn pa-btn-primary" onclick="wrPublicarTodos()">🚀 Publicar todos</button>'
+    + '<button class="pa-btn" onclick="wrDespublicarTodos()">Despublicar todos</button></div>';
+  var h = '';
+  if(window._wrTablaFalta) h += '<div style="margin-bottom:14px;padding:10px 14px;border-radius:8px;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.35);font-size:12px;color:var(--amber)">Falta crear la tabla <b>wrapped</b> en Supabase (archivo SQL_wrapped.sql). Mientras tanto lo ves solo en este navegador y los proyectistas no lo recibirán.</div>';
+  else if(window._wrErr) h += '<div style="margin-bottom:14px;padding:10px 14px;border-radius:8px;background:rgba(255,92,92,.08);border:1px solid rgba(255,92,92,.3);font-size:12px;color:var(--red)">No se pudo sincronizar con Supabase: '+wrEsc(window._wrErr)+'</div>';
+  if(WR_BUSY) h += '<div style="margin-bottom:14px;font-size:12.5px;color:var(--muted)">Calculando con los datos de la plataforma…</div>';
+  if(!WR_ITEMS.length && !WR_BUSY) h += '<div style="padding:40px 20px;text-align:center;color:var(--muted);font-size:13px">Todavía no hay Wrapped. Pulsa <b>Calcular datos</b> para generar el de cada proyectista (quedan como borrador, nadie los ve hasta que publiques).</div>';
+  var tiposOpts = function(sel){ return '<option value="">Automático</option>' + Object.keys(WR_TIPOS).map(function(k){ return '<option value="'+k+'"'+(sel===k?' selected':'')+'>'+wrEsc(WR_TIPOS[k].n)+'</option>'; }).join(''); };
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px">';
+  WR_ITEMS.slice().sort(function(a,b){ return String(a.proyectista).localeCompare(String(b.proyectista)); }).forEach(function(it){
+    var d = it.data||{}, tp = wrTipoEfectivo(it), pubd = it.estado==='publicado', sin = !(d.total>0 || (d.constancia||{}).dias>0), nm = wrEsc(it.proyectista), q = JSON.stringify(it.proyectista).replace(/"/g,'&quot;');
+    h += '<div style="background:var(--surface);border:1px solid '+(pubd?'rgba(61,214,140,.4)':'var(--border)')+';border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div style="font-size:14px;font-weight:600">'+wrEsc(wrCorto(it.proyectista))+'</div><div style="font-size:11px;color:var(--muted);margin-top:2px">'+wrEsc(sin?'Sin actividad en '+WR_ANIO:wrUnos(it))+'</div></div>'
+      + '<span style="font-size:10.5px;font-weight:600;padding:3px 9px;border-radius:10px;white-space:nowrap;'+(pubd?'background:rgba(61,214,140,.15);color:var(--green)':'background:rgba(245,166,35,.12);color:var(--amber)')+'">'+(pubd?'Publicado':'Borrador')+'</span></div>'
+      + '<div style="font-size:12px;color:var(--muted)">Tipo: <b style="color:var(--text)">'+wrEsc(tp.info.n)+'</b>'+(it.tipo_override?' <span style="color:var(--accent)">(elegido)</span>':' <span style="color:var(--dim)">(automático)</span>')+'</div>'
+      + '<div style="font-size:11.5px;color:var(--dim);line-height:1.45">'+wrEsc((tp.razones||[]).join(' '))+'</div>'
+      + '<select class="pa-btn" style="width:100%" onchange="wrTipoSet('+q+',this.value)" title="Cambiar el tipo de trabajador">'+tiposOpts(it.tipo_override||'')+'</select>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px"><button class="pa-btn" onclick="wrVer('+q+')">▶ Ver recorrido</button>'
+      + (pubd ? '<button class="pa-btn" onclick="wrDespublicar('+q+')">Despublicar</button>' : '<button class="pa-btn pa-btn-primary" '+(sin?'disabled title="Sin datos para publicar"':'')+' onclick="wrPublicar('+q+')">Publicar</button>')
+      + '<button class="pa-btn" onclick="wrRecalcular('+q+')" title="Volver a calcular solo este">↻</button></div>'
+      + (pubd && it.publicado_en ? '<div style="font-size:10.5px;color:var(--dim)">Publicado el '+wrEsc(String(it.publicado_en).slice(0,10))+(it.publicado_por?' por '+wrEsc(wrCorto(it.publicado_por)):'')+'</div>' : '')
+      + '</div>';
+  });
+  h += '</div>';
+  h += '<details style="margin-top:22px"><summary style="cursor:pointer;font-size:12.5px;color:var(--muted)">Catálogo de tipos de trabajador y cuándo le toca a cada uno</summary><div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">'
+    + Object.keys(WR_TIPOS).map(function(k){ var t = WR_TIPOS[k]; return '<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px"><div style="font-size:13px;font-weight:600">'+wrEsc(t.n)+'</div><div style="font-size:12px;color:var(--text);margin-top:3px">'+wrEsc(t.j)+'</div><div style="font-size:11.5px;color:var(--muted);margin-top:6px"><b>Le toca cuando:</b> '+wrEsc(t.r)+'</div></div>'; }).join('')
+    + '</div></details>';
+  mount.innerHTML = '<div style="padding:22px 28px">'+h+'</div>';
+}
+function wrLoadLocalSiVacio(){ if(!WR_ITEMS.length) wrLoadLocal(); }
+async function wrRecalcular(solo){
+  if(WR_BUSY) return; WR_BUSY = true; wrRender();
+  try{
+    var calc = await wrCalcTodos();
+    calc.forEach(function(c){
+      if(solo && c.nombre!==solo) return;
+      var ex = wrGet(c.nombre);
+      if(ex && ex.estado==='publicado' && !solo) return;                       // lo ya publicado no se mueve al actualizar en bloque
+      if(!ex && !c.hayDatos && !solo) return;                                   // sin actividad: no se crea
+      var it = ex || { id:wrId(c.nombre), anio:WR_ANIO, proyectista:c.nombre, estado:'borrador', tipo_override:'' };
+      it.data = c.data; wrPut(it);
+    });
+  }catch(e){ console.warn('wrapped calc', e); alert('No se pudo calcular: '+(e&&e.message||e)); }
+  WR_BUSY = false; wrRender();
+}
+function wrTipoSet(n, key){ var it = wrGet(n); if(!it) return; it.tipo_override = key||''; wrPut(it); wrRender(); }
+function wrVer(n){ var it = wrGet(n); if(it) wrAbrirHistoria(it, true); }
+function wrPublicar(n){
+  var it = wrGet(n); if(!it) return;
+  if(!confirm('¿Publicar el Wrapped de '+wrCorto(n)+'?\n\nLo verá en su inicio y podrá recorrerlo.')) return;
+  it.estado = 'publicado'; it.publicado_en = new Date().toISOString(); it.publicado_por = (typeof _miNombre!=='undefined'&&_miNombre)||'Admin'; wrPut(it); wrRender();
+}
+function wrDespublicar(n){
+  var it = wrGet(n); if(!it) return;
+  it.estado = 'borrador'; it.publicado_en = null; it.publicado_por = null; wrPut(it); wrRender();
+}
+function wrPublicarTodos(){
+  var l = WR_ITEMS.filter(function(i){ var d = i.data||{}; return i.estado!=='publicado' && (d.total>0 || (d.constancia||{}).dias>0); });
+  if(!l.length){ alert('No hay borradores con datos para publicar.'); return; }
+  if(!confirm('¿Publicar el Wrapped de '+l.length+' proyectista'+(l.length===1?'':'s')+'?\n\n'+l.map(function(i){ return '• '+wrCorto(i.proyectista); }).join('\n'))) return;
+  var ts = new Date().toISOString(), quien = (typeof _miNombre!=='undefined'&&_miNombre)||'Admin';
+  l.forEach(function(it){ it.estado = 'publicado'; it.publicado_en = ts; it.publicado_por = quien; wrPut(it); });
+  wrRender();
+}
+function wrDespublicarTodos(){
+  var l = WR_ITEMS.filter(function(i){ return i.estado==='publicado'; });
+  if(!l.length) return;
+  if(!confirm('¿Quitar de la vista de los proyectistas '+l.length+' Wrapped publicado'+(l.length===1?'':'s')+'?')) return;
+  l.forEach(function(it){ it.estado = 'borrador'; it.publicado_en = null; it.publicado_por = null; wrPut(it); });
+  wrRender();
+}
+
+// ── Lado del proyectista: aviso + recorrido ──
+var WR_MIO = null;
+async function wrCargarMio(){
+  try{
+    if(typeof _supa==='undefined' || !_supa || !_miNombre){ if(!window._wrRetry){ window._wrRetry = 1; setTimeout(wrCargarMio, 3000); } return; }
+    var res = await _supa.from('wrapped').select('*').eq('anio', WR_ANIO).eq('proyectista', _miNombre).eq('estado','publicado').limit(1);
+    if(res.error){ wrError(res.error); return; }
+    WR_MIO = (res.data && res.data[0]) ? wrFromRow(res.data[0]) : null;
+  }catch(e){ console.warn('wrapped mío', e); WR_MIO = null; }
+  wrActualizarNavMio(); wrAvisoMio();
+}
+function wrActualizarNavMio(){
+  var b = document.getElementById('navWrappedBtn'); if(!b) return;
+  if(_userRole==='admin'){ b.style.display = ''; b.lastChild.textContent = ' Wrapped'; }
+  else if(_userRole==='proyectista'){ b.style.display = WR_MIO ? '' : 'none'; b.lastChild.textContent = ' Mi Wrapped'; }
+  else b.style.display = 'none';
+}
+function wrNav(){ if(_userRole==='admin') goView('wrapped'); else wrAbrirMio(); }
+function wrAbrirMio(){ if(WR_MIO){ wrAbrirHistoria(WR_MIO, false); var a = document.getElementById('wrAviso'); if(a) a.remove(); try{ sessionStorage.setItem('wr_aviso_'+WR_ANIO,'1'); }catch(e){} } }
+function wrAvisoMio(){
+  if(!WR_MIO || _userRole!=='proyectista') return;
+  try{ if(sessionStorage.getItem('wr_aviso_'+WR_ANIO)) return; }catch(e){}
+  if(document.getElementById('wrAviso')) return;
+  var d = document.createElement('div'); d.id = 'wrAviso';
+  d.style.cssText = 'position:fixed;right:22px;bottom:22px;z-index:9000;max-width:300px;background:#0B1B3A;color:#fff;border:1px solid #C6F432;border-radius:16px;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.5);font-family:inherit';
+  d.innerHTML = '<div style="font-size:15px;font-weight:700;color:#C6F432">🎁 Tu Wrapped '+WR_ANIO+' está listo</div><div style="font-size:12.5px;color:#C5CFE6;margin:6px 0 12px;line-height:1.45">Tus entregas, medallas, rachas y tu tipo de trabajador del año.</div>'
+    + '<div style="display:flex;gap:8px"><button onclick="wrAbrirMio()" style="flex:1;padding:8px 12px;border-radius:18px;border:none;background:#C6F432;color:#0B1B3A;font-weight:700;cursor:pointer">Verlo ahora</button><button onclick="document.getElementById(\'wrAviso\').remove();try{sessionStorage.setItem(\'wr_aviso_'+WR_ANIO+'\',\'1\')}catch(e){}" style="padding:8px 12px;border-radius:18px;border:1px solid #2A3F6E;background:transparent;color:#C5CFE6;cursor:pointer">Después</button></div>';
+  document.body.appendChild(d);
 }
 
 // ── Aplicar restricciones de solo lectura para proyectista ──
