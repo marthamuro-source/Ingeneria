@@ -23641,8 +23641,10 @@ function wrBase(nombre){
   // puntualidad y medallas (solo entregas medidas)
   var med = { n:0, aTiempo:0, medallas:0, mejor:0, exactos:0, sumAnt:0 };
   E.forEach(function(a){
-    if(!paEntregaNueva(a) || !a.fechaTermino) return;
+    if(!a.fechaTermino) return;
     var r = paMedicionEntrega(a); if(!r.programada || !r.entrega) return;
+    // En el Wrapped se mide todo el año: antes del 14 dic la regla no medía anticipadas, aquí sí se cuentan
+    if(!r.nuevo && r.reprogramada){ var bs = (r.programada < r.reprogramada) ? r.programada : r.reprogramada; if(r.entrega<bs) r.anticipada = paDiasHabilesDespues(r.entrega, bs); }
     med.n++; if(r.estado==='a_tiempo') med.aTiempo++;
     if(r.anticipada>0){ med.medallas++; med.sumAnt += r.anticipada; if(r.anticipada>med.mejor) med.mejor = r.anticipada; }
     else if(r.total===0 && r.estado==='a_tiempo') med.exactos++;
@@ -23849,11 +23851,11 @@ function wrPantallas(it){
       + (m.medallas>0 ? '<div role="img" aria-label="'+m.medallas+' medallas" style="position:relative;margin-top:22px;display:flex;gap:4px;flex-wrap:wrap">'+new Array(Math.min(m.medallas,7)+1).join(wrMedalla())+'</div>'
         + '<div style="position:relative;margin-top:10px;font:600 16px/1.35 Inter,sans-serif;color:'+C.lime+'">'+m.medallas+' medalla'+(m.medallas===1?'':'s')+' por entregar antes de la fecha programada</div>'
         + '<div style="position:relative;margin-top:6px;font:400 15px/1.4 Inter,sans-serif;color:#C5CFE6">Tu entrega más adelantada: '+m.mejor+' día'+(m.mejor===1?'':'s')+' hábil'+(m.mejor===1?'':'es')+' antes.</div>' : '')
-      + '<div style="position:relative;margin-top:14px;font:400 12px/1.4 Inter,sans-serif;color:#AEB9D6">La medición y las medallas cuentan desde el 14 dic 2026.</div>' + wrSP();
+      + '<div style="position:relative;margin-top:14px;font:400 12px/1.4 Inter,sans-serif;color:#AEB9D6">Medido contra la fecha de término de cada actividad, con todas tus entregas de '+WR_ANIO+'.</div>' + wrSP();
   } else {
     body2 = wrSP() + wrLabel('PUNTUALIDAD', C.lime)
       + '<h1 style="position:relative;'+H+';margin-top:18px;font-size:44px;line-height:1.05;color:#fff">Tu medición apenas empieza.</h1>'
-      + '<div style="position:relative;margin-top:14px;font:400 16px/1.45 Inter,sans-serif;color:#C5CFE6">La puntualidad y las medallas cuentan desde el 14 dic 2026. En cuanto entregues actividades medidas, aparecerán aquí.</div>' + wrSP();
+      + '<div style="position:relative;margin-top:14px;font:400 16px/1.45 Inter,sans-serif;color:#C5CFE6">Para medir la puntualidad una actividad necesita fecha de término y fecha de entrega. En cuanto tengas entregas así en '+WR_ANIO+', aparecerán aquí.</div>' + wrSP();
   }
   S.push(wrPantalla(2, C.navy, '#fff', body2, 'Siguiente', C.lime, C.navy));
   // 3 proyecto estrella
@@ -23891,13 +23893,13 @@ function wrPantallas(it){
     + '<h1 style="position:relative;'+H+';margin-top:14px;font-size:'+(tp.info.n.length>18?'40':'50')+'px;line-height:1">'+E(tp.info.n)+'</h1>'
     + '<div style="position:relative;margin-top:10px;font:600 20px/1.3 Inter,sans-serif">'+E(tp.info.j)+'</div>'
     + (rz ? '<div style="position:relative;margin-top:22px;padding:18px 20px 8px;border-radius:22px;background:'+C.navy+';color:#fff"><div style="font:600 12px Inter,sans-serif;letter-spacing:.12em;color:#C5CFE6;padding-bottom:8px">POR QUÉ TE TOCÓ</div>'+rz+'</div>' : '')
-    + '<div style="position:relative;margin-top:14px;font:400 13px/1.4 Inter,sans-serif">Tu tipo se calcula con tus datos del año.</div>' + wrSP(), 'Siguiente', C.navy, C.lilac));
+    + '<div style="position:relative;margin-top:16px;padding:14px 16px;border-radius:16px;background:rgba(11,27,58,.10);font:500 14px/1.45 Inter,sans-serif">Ojo: esta etiqueta es solo una broma con cariño. Tu aportación y tu esfuerzo este año fueron muy valiosos para el equipo.</div>' + wrSP(), 'Siguiente', C.navy, C.lilac));
   // 6 otros datos y cierre
   var tile = function(n,t){ return '<div style="padding:16px;border-radius:18px;background:#14284F"><div style="'+H+';font-size:34px;line-height:1;color:'+C.lime+'">'+E(n)+'</div><div style="margin-top:8px;font:500 14px/1.3 Inter,sans-serif;color:#C5CFE6">'+E(t)+'</div></div>'; };
   S.push(wrPantalla(6, C.navy, '#fff', wrSP() + wrLabel('OTROS DATOS', C.lime)
     + '<div style="position:relative;margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">'+(d.otros||[]).map(function(x){ return tile(x.n, x.t); }).join('')+'</div>'
     + '<h1 style="position:relative;'+H+';margin-top:40px;font-size:42px;line-height:1.05;color:#fff">Gracias por tu '+WR_ANIO+', '+E(pn)+'.</h1>'
-    + '<div style="position:relative;margin-top:12px;font:400 16px/1.45 Inter,sans-serif;color:#C5CFE6">Nos vemos en '+(WR_ANIO+1)+'.</div>' + wrSP(), 'Ver de nuevo', C.lime, C.navy));
+    + '<div style="position:relative;margin-top:12px;font:500 17px/1.45 Inter,sans-serif;color:#fff">Cada entrega, cada reporte y cada día de trabajo suman. Gracias por ser parte de este equipo.</div><div style="position:relative;margin-top:8px;font:600 16px/1.45 Inter,sans-serif;color:'+C.lime+'">Vamos por un '+(WR_ANIO+1)+' todavía mejor.</div>' + wrSP(), 'Ver de nuevo', C.lime, C.navy));
   return S;
 }
 
