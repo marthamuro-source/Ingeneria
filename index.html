@@ -5388,8 +5388,19 @@ function cronoPronosticoInfo(a, crono){
   if(reab){ subs = subs.filter(x=>cronoDiasRestantesSubtarea(x)>0); if(!subs.length) return null; }
   const baseSin = reab ? a.reapertura.inicio : (a.fechaAsig || crono.fechaInicio);
   const base = cronoFechaEfectiva(a, baseSin);
-  const fecha = cronoCalcPronostico(subs, base, a.responsable, reab, a);
-  const sinVac = cronoCalcPronostico(subs, base, undefined, reab, a);
+  // Piso «lo que falta desde hoy»: si la persona va atrasada contra su plan (su avance real es menor al que el plan
+  // suponía), el trabajo restante no puede terminar antes de lo que tardaría empezando hoy. Así el pronóstico coincide
+  // con el calendario de la semana y con los «días restantes» de cada subtarea.
+  const _hoyK = repDateKey(new Date());
+  const _piso = persona => {
+    if(reab || a.estatus!=='En progreso') return null;
+    const r = cronoCalcPronostico(subs, _hoyK, persona, true, a);
+    return (r && r > _hoyK) ? r : (r ? _hoyK : null);
+  };
+  const _max = (x, pz) => (x && pz && pz > x) ? pz : x;
+  const fechaPlan = cronoCalcPronostico(subs, base, a.responsable, reab, a);      // según el plan (sin el piso de «lo que falta desde hoy»)
+  const fecha = _max(fechaPlan, _piso(a.responsable));
+  const sinVac = _max(cronoCalcPronostico(subs, base, undefined, reab, a), _piso(undefined));
   window._cronoSinPausa = true;
   let sinPausa; try{ sinPausa = cronoCalcPronostico(subs, baseSin, a.responsable, reab, a); } finally { window._cronoSinPausa = false; }
   let diasVac = 0;
@@ -5404,7 +5415,7 @@ function cronoPronosticoInfo(a, crono){
     nVac = dif(sinVac, f1); nPerm = dif(f1, f2); nVis = dif(f2, fecha);
     if(!(nVac + nPerm + nVis)) nVac = diasVac;
   }
-  return {fecha, sinVac, diasVac, sinPausa, nVac, nPerm, nVis};
+  return {fecha, fechaPlan, piso: !!(fecha && fechaPlan && fecha > fechaPlan), sinVac, diasVac, sinPausa, nVac, nPerm, nVis};
 }
 // Texto de por qué se recorrió la fecha: «por vacaciones», «por visita / reunión», «por permiso» o la combinación
 function cronoCausaPronTxt(p, corto){
@@ -5883,6 +5894,7 @@ function renderReporteoView(){
             <span style="font-size:11px;padding:4px 12px;border-radius:20px;background:${semaforo==='warn'?'rgba(245,166,35,.1)':'rgba(61,214,140,.1)'};color:${pronColor}">
               📅 Pronóstico de entrega: ${cronoFmtDate(pron)} ${diasR!==null?'· '+diasR+' días hábiles restantes':''}
             </span>
+            ${_pinfo&&_pinfo.piso?`<span style="font-size:11px;padding:4px 12px;border-radius:20px;background:rgba(245,166,35,.12);color:var(--amber)" title="Según el plan debería terminar el ${cronoFmtDate(_pinfo.fechaPlan)}, pero el avance real va por debajo de lo que el plan suponía. La fecha se calcula con lo que falta por hacer, empezando hoy (igual que el calendario de la semana).">↻ Calculado con lo que falta desde hoy · el plan decía ${cronoFmtDate(_pinfo.fechaPlan)}</span>`:''}
             ${_pinfo&&_pinfo.diasVac?`<span style="font-size:11px;padding:4px 12px;border-radius:20px;background:rgba(192,132,252,.14);color:#a56cf0" title="Sin esos días fuera (vacaciones, permisos o visitas) se habría entregado el ${cronoFmtDate(_pinfo.sinVac)}. Los días que ${segIndEsc(a.responsable||'')} no está disponible durante la actividad ya recorrieron la fecha.">${cronoCausaPronTxt(_pinfo)} (original ${cronoFmtDate(_pinfo.sinVac)})</span>`:''}
             ${a.fechaTermino?`<span style="font-size:11px;color:var(--dim)">Fecha límite: ${cronoFmtDate(a.fechaTermino)}</span>`:''}
             <span style="font-size:10px;color:var(--dim);display:flex;align-items:center;gap:4px" title="Lunes a jueves se cuentan como jornada completa (9h efectivas) y el viernes como 6/9 de jornada (6h efectivas) — el cálculo ya reparte el trabajo con menos avance esperado para el viernes.">🕐 Ya considera jornada reducida de viernes (6h vs 9h)</span>
@@ -15725,13 +15737,18 @@ function corteSnapshot(actId){
   return { id:hoy+'|'+actId, fecha:hoy, persona:a.responsable||reps[0].quien||'', data:{ actividadId:actId, proyecto:a.proyecto||'', folio:a.folio||'', actividad:a.actividad||'', responsable:a.responsable||'',
     quien:[...new Set(reps.map(x=>x.quien).filter(Boolean))], entrega:meta, pronostico:pron, dif, estado:corteEstado(dif, hay), estatus:a.estatus||'', avancePct:cronoAvance(item.subtareas||[]), subs, general:gen } };
 }
+// Si el reporte no se puede guardar en Supabase (los correos de asignación lo leen de ahí), se avisa una sola vez en pantalla
+function corteAvisoFalla(msg){
+  if(window._corteAvisado) return; window._corteAvisado = true;
+  try{ if(typeof toast==='function') toast('⚠ Tu reporte quedó guardado, pero no se pudo enviar al correo del hilo (' + String(msg||'error de Supabase').slice(0,90) + '). Avisa al administrador.'); }catch(e){}
+}
 async function corteRegistrar(actId){
   const snap = corteSnapshot(actId); if(!snap) return;
   if(typeof _supa==='undefined' || !_supa || window._corteTablaFalta) return;
   try{
     const { error } = await _supa.from('reporte_corte').upsert({ id:snap.id, fecha:snap.fecha, persona:snap.persona, data:snap.data, updated_at:new Date().toISOString() }, { onConflict:'id' });
-    if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.message||'')+' '+(error.code||''))) window._corteTablaFalta = true; console.warn('reporte_corte:', error.message); }
-  }catch(e){ console.warn('reporte_corte', e); }
+    if(error){ if(/does not exist|schema cache|PGRST205|42P01/i.test((error.message||'')+' '+(error.code||''))) window._corteTablaFalta = true; console.warn('reporte_corte:', error.message); corteAvisoFalla(error.message); }
+  }catch(e){ console.warn('reporte_corte', e); corteAvisoFalla(e && e.message); }
 }
 
 // ── Copia del reporte a otra persona (por ejemplo cuando estás de vacaciones) ──
@@ -19792,7 +19809,7 @@ function paPausaResumen(a){
   if(c && Array.isArray(c.subtareas) && c.subtareas.some(x=>!x.pendienteValidacion)){
     const base = a.fechaAsig || c.fechaInicio;
     const _pi = cronoPronosticoInfo(a, c);
-    if(_pi){ original = _pi.sinPausa || original; nueva = _pi.fecha; }
+    if(_pi){ original = _pi.sinPausa || original; nueva = _pi.fechaPlan || _pi.fecha; }   // solo lo que recorrió la pausa: el atraso por avance real no se le atribuye
   } else if(original && totalDias){
     nueva = cronoAddWorkdays(original, totalDias);
   }
@@ -21243,7 +21260,8 @@ function pdmPronosticoHTML0(a){
     const tip = 'Pronóstico de entrega según las subtareas del cronograma'
       + (a.fechaTermino ? (tarde ? ' · '+dif+' día'+(dif===1?'':'s')+' hábil'+(dif===1?'':'es')+' después del término' : ' · llega a tiempo') : '')
       + (rest!==null ? ' · '+rest+' día'+(rest===1?'':'s')+' hábil'+(rest===1?'':'es')+' restantes' : '')
-      + (causa ? ' · '+causa : '');
+      + (causa ? ' · '+causa : '')
+      + (info.piso ? ' · calculado con lo que falta desde hoy: el plan decía '+fmtD(info.fechaPlan)+' pero el avance va más lento' : '');
     return `<span style="font-weight:600;color:${col}" title="${tip.replace(/"/g,'&quot;')}">📅 Pronóstico: ${fmtD(info.fecha)}${tarde?' <span style="font-weight:500">(+'+dif+'d)</span>':''}</span>`
       + (causa ? `<span style="color:#a56cf0;font-size:9.5px" title="${tip.replace(/"/g,'&quot;')}">${causa}</span>` : '');
   }catch(e){ console.warn('pdmPronosticoHTML', e); return ''; }
