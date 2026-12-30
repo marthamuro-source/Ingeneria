@@ -28905,7 +28905,7 @@ async function supaLoadAll(){
     if(udmicerts && udmicerts.length){
       UD_MIS_CERTS = {};
       udmicerts.forEach(r=>{ UD_MIS_CERTS[r.curso]=r.url; });
-      localStorage.setItem(UD_MIS_CERT_KEY, JSON.stringify(UD_MIS_CERTS));
+      localStorage.setItem(udMiKeys().cert, JSON.stringify(UD_MIS_CERTS));
     }
 
     // 14. Udemy cursos personalizados
@@ -28947,7 +28947,7 @@ async function supaLoadAll(){
           HO_PATTERN[r.dia].push(r.persona);
         }
       });
-      localStorage.setItem(HO_STORAGE_KEY, JSON.stringify({
+      if(typeof HO_STORAGE_KEY!=='undefined') localStorage.setItem(HO_STORAGE_KEY, JSON.stringify({
         lunes:HO_PATTERN.lunes, martes:HO_PATTERN.martes,
         miercoles:HO_PATTERN.miercoles, jueves:HO_PATTERN.jueves,
         viernes:HO_PATTERN.viernes
