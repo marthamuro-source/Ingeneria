@@ -3028,7 +3028,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14
       <div class="g2" style="margin-bottom:18px">
         <div class="panel">
           <div class="ph">
-            <div><div class="pt">Días festivos 2026</div><div class="ps">Precargados del calendario C3NTRO · se guardan automáticamente</div></div>
+            <div><div class="pt">Días festivos 2026</div><div class="ps">Precargados del calendario C3NTRO · se guardan automáticamente · v. festivos 30-dic</div></div>
           </div>
           <div class="pb" style="padding:12px 16px">
             <div id="festivoAddRow" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
@@ -4016,6 +4016,14 @@ async function saveVacacionesSupabase(persona, fecha, action){
 // Aviso de error que no se puede pasar por alto (antes se llamaba a toast(), que no existe, y el error no se veía)
 function avisoError(msg){ try{ console.warn(msg); }catch(e){} try{ alert(msg); }catch(e){} }
 function toast(msg){ try{ hoShowToast(msg); }catch(e){} }
+function avisoOk(msg){
+  try{
+    let el = document.getElementById('avisoOkBox');
+    if(!el){ el = document.createElement('div'); el.id = 'avisoOkBox'; el.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:99999;background:#12b76a;color:#fff;font:600 13px system-ui,sans-serif;padding:10px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:none'; document.body.appendChild(el); }
+    el.textContent = msg; el.style.display = 'block';
+    clearTimeout(avisoOk._t); avisoOk._t = setTimeout(()=>{ el.style.display = 'none'; }, 4500);
+  }catch(e){}
+}
 // La tabla festivos guarda el motivo en la columna «descripcion» (así lo usan también supaSyncFestivo y la carga inicial).
 // Antes se escribía en «etiqueta», que no existe: Supabase rechazaba el guardado sin avisar y al refrescar el día nuevo desaparecía.
 async function saveFestivosSupabase(){
@@ -4026,7 +4034,16 @@ async function saveFestivosSupabase(){
     if(error && /descripcion/i.test(error.message||'')){ ({ error } = await _supa.from('festivos').upsert(mk('etiqueta'), {onConflict:'fecha'})); }
     if(error){
       console.warn('saveFestivosSupabase error', error);
-      avisoError('⚠ El día festivo NO se guardó en Supabase.\n\nMotivo: ' + String(error.message||'error') + '\n\nCopia este texto y mándaselo a quien da soporte.');
+      avisoError('⚠ El día festivo NO se guardó en Supabase.\n\nMotivo: ' + String(error.message||'error') + (error.code ? '\nCódigo: ' + error.code : '') + (error.details ? '\nDetalle: ' + error.details : '') + (error.hint ? '\nSugerencia: ' + error.hint : '') + '\n\nCopia este texto y mándaselo a quien da soporte.');
+    } else {
+      // Verificación: Supabase puede contestar «ok» y no haber guardado nada (por ejemplo, por una política de seguridad). Se vuelve a leer.
+      const { data: chk, error: e2 } = await _supa.from('festivos').select('fecha');
+      if(e2){ avisoError('⚠ No se pudo verificar el guardado de los días festivos.\n\nMotivo: ' + String(e2.message||'error') + (e2.code ? '\nCódigo: ' + e2.code : '')); }
+      else {
+        const en = new Set((chk||[]).map(r=>r.fecha)), faltan = FESTIVOS.filter(f=>!en.has(f));
+        if(!faltan.length){ avisoOk('✔ Guardado en Supabase · ' + FESTIVOS.length + ' días festivos en total'); }
+        else avisoError('⚠ Supabase respondió «ok», pero ' + faltan.length + ' día(s) NO quedaron guardados (' + faltan.slice(0,5).join(', ') + (faltan.length>5?'…':'') + ').\n\nSuele ser una política de seguridad (RLS) de la tabla festivos que bloquea escribir. Corre SQL_festivos.sql en Supabase y vuelve a intentar.');
+      }
     }
   }catch(e){ console.warn('saveFestivosSupabase error',e); }
 }
