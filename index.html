@@ -4013,6 +4013,9 @@ async function saveVacacionesSupabase(persona, fecha, action){
   }catch(e){ console.warn('saveVacacionesSupabase error',e); }
 }
 
+// Aviso de error que no se puede pasar por alto (antes se llamaba a toast(), que no existe, y el error no se veía)
+function avisoError(msg){ try{ console.warn(msg); }catch(e){} try{ alert(msg); }catch(e){} }
+function toast(msg){ try{ hoShowToast(msg); }catch(e){} }
 // La tabla festivos guarda el motivo en la columna «descripcion» (así lo usan también supaSyncFestivo y la carga inicial).
 // Antes se escribía en «etiqueta», que no existe: Supabase rechazaba el guardado sin avisar y al refrescar el día nuevo desaparecía.
 async function saveFestivosSupabase(){
@@ -4023,7 +4026,7 @@ async function saveFestivosSupabase(){
     if(error && /descripcion/i.test(error.message||'')){ ({ error } = await _supa.from('festivos').upsert(mk('etiqueta'), {onConflict:'fecha'})); }
     if(error){
       console.warn('saveFestivosSupabase error', error);
-      try{ if(typeof toast==='function') toast('⚠ El día festivo no se pudo guardar en Supabase (' + String(error.message||'error').slice(0,90) + ')'); }catch(e){}
+      avisoError('⚠ El día festivo NO se guardó en Supabase.\n\nMotivo: ' + String(error.message||'error') + '\n\nCopia este texto y mándaselo a quien da soporte.');
     }
   }catch(e){ console.warn('saveFestivosSupabase error',e); }
 }
@@ -4032,7 +4035,7 @@ async function removeFestivoSupabase(fecha){
   if(!_supa) return;
   try{
     const { error } = await _supa.from('festivos').delete().eq('fecha', fecha);
-    if(error){ console.warn('removeFestivoSupabase error', error); try{ if(typeof toast==='function') toast('⚠ No se pudo quitar el día festivo en Supabase (' + String(error.message||'error').slice(0,90) + ')'); }catch(e){} }
+    if(error){ console.warn('removeFestivoSupabase error', error); avisoError('⚠ El día festivo NO se quitó en Supabase.\n\nMotivo: ' + String(error.message||'error')); }
   }catch(e){ console.warn('removeFestivoSupabase error',e); }
 }
 
@@ -15748,7 +15751,7 @@ function corteSnapshot(actId){
 // Si el reporte no se puede guardar en Supabase (los correos de asignación lo leen de ahí), se avisa una sola vez en pantalla
 function corteAvisoFalla(msg){
   if(window._corteAvisado) return; window._corteAvisado = true;
-  try{ if(typeof toast==='function') toast('⚠ Tu reporte quedó guardado, pero no se pudo enviar al correo del hilo (' + String(msg||'error de Supabase').slice(0,90) + '). Avisa al administrador.'); }catch(e){}
+  avisoError('⚠ Tu reporte quedó guardado, pero no se pudo enviar al correo del hilo.\n\nMotivo: ' + String(msg||'error de Supabase') + '\n\nAvisa al administrador.');
 }
 async function corteRegistrar(actId){
   const snap = corteSnapshot(actId); if(!snap) return;
