@@ -4013,19 +4013,26 @@ async function saveVacacionesSupabase(persona, fecha, action){
   }catch(e){ console.warn('saveVacacionesSupabase error',e); }
 }
 
+// La tabla festivos guarda el motivo en la columna «descripcion» (así lo usan también supaSyncFestivo y la carga inicial).
+// Antes se escribía en «etiqueta», que no existe: Supabase rechazaba el guardado sin avisar y al refrescar el día nuevo desaparecía.
 async function saveFestivosSupabase(){
   if(!_supa) return;
   try{
-    // Upsert todos los festivos actuales
-    const rows = FESTIVOS.map(f => ({ fecha: f, etiqueta: FEST_LABELS[f]||null }));
-    await _supa.from('festivos').upsert(rows, {onConflict:'fecha'});
+    const mk = col => FESTIVOS.map(f => { const o = { fecha: f }; o[col] = FEST_LABELS[f] || 'Día festivo'; return o; });
+    let { error } = await _supa.from('festivos').upsert(mk('descripcion'), {onConflict:'fecha'});
+    if(error && /descripcion/i.test(error.message||'')){ ({ error } = await _supa.from('festivos').upsert(mk('etiqueta'), {onConflict:'fecha'})); }
+    if(error){
+      console.warn('saveFestivosSupabase error', error);
+      try{ if(typeof toast==='function') toast('⚠ El día festivo no se pudo guardar en Supabase (' + String(error.message||'error').slice(0,90) + ')'); }catch(e){}
+    }
   }catch(e){ console.warn('saveFestivosSupabase error',e); }
 }
 
 async function removeFestivoSupabase(fecha){
   if(!_supa) return;
   try{
-    await _supa.from('festivos').delete().eq('fecha', fecha);
+    const { error } = await _supa.from('festivos').delete().eq('fecha', fecha);
+    if(error){ console.warn('removeFestivoSupabase error', error); try{ if(typeof toast==='function') toast('⚠ No se pudo quitar el día festivo en Supabase (' + String(error.message||'error').slice(0,90) + ')'); }catch(e){} }
   }catch(e){ console.warn('removeFestivoSupabase error',e); }
 }
 
@@ -4058,10 +4065,11 @@ async function loadFromSupabase(){
   if(!_supa) return;
   try{
     // Cargar festivos
-    const { data: festData } = await _supa.from('festivos').select('fecha,etiqueta').order('fecha');
-    if(festData && festData.length){
+    const { data: festData, error: festErr } = await _supa.from('festivos').select('*').order('fecha');
+    if(festErr){ console.warn('festivos (carga):', festErr.message); }
+    else if(festData && festData.length){
       FESTIVOS = festData.map(r => r.fecha);
-      festData.forEach(r => { if(r.etiqueta) FEST_LABELS[r.fecha] = r.etiqueta; });
+      festData.forEach(r => { const m = r.descripcion || r.etiqueta; if(m) FEST_LABELS[r.fecha] = m; });
     } else {
       // Primera vez: subir los defaults
       await saveFestivosSupabase();
@@ -22776,6 +22784,7 @@ function festAdd(){
   FESTIVOS.push(fecha);
   FEST_LABELS[fecha] = motivo||'Día festivo';
   saveToStorage();
+  saveFestivosSupabase();
   renderFestList();
   document.getElementById('festFFecha').value='';
   document.getElementById('festFMotivo').value='';
@@ -22788,6 +22797,7 @@ function festDelete(fecha){
   FESTIVOS = FESTIVOS.filter(f=>f!==fecha);
   delete FEST_LABELS[fecha];
   saveToStorage();
+  removeFestivoSupabase(fecha);
   renderFestList();
   if(typeof renderFestivos==='function') renderFestivos();
   if(curView==='panel') renderPanel();
